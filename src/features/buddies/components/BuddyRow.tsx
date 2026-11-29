@@ -1,68 +1,19 @@
-"use client";
-
 import Link from "next/link";
-import Image from "next/image";
-import { useAuthRedirect } from "@/features/account/hooks/useAuthRedirect";
 import FollowBuddyButton from "@/shared/components/ui/FollowBuddyButton";
-type BuddyType = {
-  id: string;
-  displayName: string;
-  aboutBuddy: string;
-  buddyImageUrl?: string;
-  isFollowing: boolean;
-};
-const BuddyRow = ({ buddy }: { buddy: BuddyType }) => {
-  useAuthRedirect();
+import type { BuddyType } from "@/shared/types/BuddyType";
+import BuddyAvatar from "./BuddyAvatar";
 
+export default function BuddyRow({ buddy }: { buddy: BuddyType }) {
   return (
-    <div className="d-flex flex-column gap-2 py-2 border-bottom">
-      {/* 🔹 ROW 1 */}
-      <div className="d-flex align-items-center gap-2">
-        {/* IMAGE */}
-        <div className="avatar">
-          {buddy.buddyImageUrl && (
-            <Image
-              className="avatar-img rounded-circle"
-              src={`http://localhost:7120/${buddy.buddyImageUrl}`}
-              alt="buddy"
-              width={62}
-              height={62}
-              unoptimized
-            />
-          )}
-        </div>
-
-        {/* NAME */}
-        <Link
-          href={`/profile/buddy?buddyId=${buddy.id}`}
-          className="text-decoration-none flex-grow-1"
-        >
-          {/* <Link
-          href={`/profile/pages/${page.id}`}
-          className="text-decoration-none flex-grow-1"
-        > */}
-          <h6 className="mb-0 text-dark fw-semibold">{buddy.displayName}</h6>
+    <div className="d-flex align-items-start gap-3 py-3 border-bottom">
+      <BuddyAvatar buddy={buddy} />
+      <div className="flex-grow-1 overflow-hidden">
+        <Link href={`/buddies/${buddy.id}`} className="fw-semibold">
+          {buddy.displayName}
         </Link>
-
-        {/* FOLLOW */}
-        <FollowBuddyButton buddy={buddy} />
+        {buddy.aboutBuddy && <p className="mb-0 small text-muted text-truncate">{buddy.aboutBuddy}</p>}
       </div>
-
-      {/* 🔹 ROW 2 */}
-      <Link
-        href={`/profile/buddy?buddyId=${buddy.id}`}
-        className="text-decoration-none"
-      >
-        {/* <Link href={`/profile/pages/${page.id}`} className="text-decoration-none"> */}
-        <p
-          className="mb-0 text-muted small text-truncate"
-          title={buddy.aboutBuddy}
-        >
-          {buddy.aboutBuddy}
-        </p>
-      </Link>
+      <FollowBuddyButton buddy={buddy} />
     </div>
   );
-};
-
-export default BuddyRow;
+}

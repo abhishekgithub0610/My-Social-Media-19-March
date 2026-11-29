@@ -1,114 +1,33 @@
 "use client";
 
-import { motion, AnimatePresence } from "framer-motion";
-import { useAuthStore } from "@/features/account/store/authStore";
-import { useState } from "react";
+import { Button } from "react-bootstrap";
+import type { BuddyType } from "@/shared/types/BuddyType";
+import { useBuddyFollow } from "@/features/buddies/hooks/useBuddies";
 
-type Buddy = {
-  id: string;
-  isFollowing: boolean;
-  followTypeId?: number;
-};
-
-type Props = {
-  buddy: Buddy;
-};
-
-const FollowBuddyButton = ({ buddy }: Props) => {
-  const [isFollowing, setIsFollowing] = useState(buddy.isFollowing);
-  const handleFollow = async () => {
-    setIsFollowing(true);
-
-    const token = useAuthStore.getState().accessToken;
-
-    if (!token) {
-      console.error("No access token found");
-      return;
-    }
-
-    await fetch(`http://localhost:7120/api/buddies/${buddy.id}/follow`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${token}`,
-      },
-      credentials: "include",
-    });
-  };
-  const handleUnfollow = async () => {
-    setIsFollowing(false);
-
-    const token = useAuthStore.getState().accessToken;
-    await fetch(`http://localhost:7120/api/buddies/${buddy.id}/follow`, {
-      method: "DELETE",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${token}`,
-      },
-      credentials: "include",
-    });
-  };
+export default function FollowBuddyButton({
+  buddy,
+}: {
+  buddy: Pick<BuddyType, "id" | "isFollowing" | "isOwner">;
+}) {
+  const mutation = useBuddyFollow(buddy.id);
+  if (buddy.isOwner) return null;
 
   return (
-    <div style={{ minWidth: 140 }}>
-      <AnimatePresence mode="wait">
-        {!isFollowing ? (
-          <motion.button
-            key="follow"
-            onClick={handleFollow}
-            initial={{ opacity: 0, scale: 0.95 }}
-            animate={{ opacity: 1, scale: 1 }}
-            exit={{ opacity: 0, scale: 0.95 }}
-            whileHover={{ y: -2 }}
-            whileTap={{ scale: 0.96 }}
-            transition={{ duration: 0.2 }}
-            style={{
-              height: "34px",
-              borderRadius: "20px",
-              padding: "0 14px",
-              fontSize: "12px",
-              border: "none",
-              cursor: "pointer",
-              fontWeight: 500,
-              background: "linear-gradient(135deg, #6366f1, #3b82f6)",
-              color: "white",
-              boxShadow: "0 2px 6px rgba(99,102,241,0.25)",
-            }}
-          >
-            Follow
-          </motion.button>
-        ) : (
-          <motion.button
-            key="following"
-            onClick={handleUnfollow}
-            initial={{ opacity: 0, scale: 0.9 }}
-            animate={{ opacity: 1, scale: 1 }}
-            exit={{ opacity: 0, scale: 0.9 }}
-            whileHover={{
-              y: -2,
-              backgroundColor: "#fee2e2",
-              color: "#dc2626",
-            }}
-            whileTap={{ scale: 0.95 }}
-            transition={{ duration: 0.2 }}
-            style={{
-              height: "34px",
-              borderRadius: "20px",
-              padding: "0 14px",
-              fontSize: "12px",
-              border: "none",
-              cursor: "pointer",
-              fontWeight: 500,
-              background: "#e6f4ea",
-              color: "#16a34a",
-            }}
-          >
-            ✓ Following
-          </motion.button>
-        )}
-      </AnimatePresence>
+    <div>
+      <Button
+        type="button"
+        size="sm"
+        variant={buddy.isFollowing ? "outline-secondary" : "primary"}
+        disabled={mutation.isPending}
+        onClick={() => mutation.mutate(!buddy.isFollowing)}
+      >
+        {mutation.isPending ? "Saving…" : buddy.isFollowing ? "Unfollow" : "Follow"}
+      </Button>
+      {mutation.isError && (
+        <small className="d-block text-danger" role="alert">
+          Couldn’t update the follow. Try again.
+        </small>
+      )}
     </div>
   );
-};
-
-export default FollowBuddyButton;
+}

@@ -1,30 +1,5 @@
-"use client";
+import { redirect } from "next/navigation";
 
-import { useEffect, useState } from "react";
-import { useParams } from "next/navigation";
-import CreatePageForm from "@/features/pages/components/CreatePageForm";
-import { getPageById } from "@/features/pages/services/pagesApi";
-import { PageType } from "@/shared/types/PageType";
-
-import { Col } from "react-bootstrap";
-
-const EditPage = () => {
-  const { id } = useParams();
-  const [page, setPage] = useState<PageType | null>(null);
-
-  useEffect(() => {
-    if (id) {
-      getPageById(id as string).then(setPage);
-    }
-  }, [id]);
-
-  if (!page) return <div>Loading...</div>;
-
-  return (
-    <Col md={8} lg={6} className="vstack gap-4">
-      <CreatePageForm initialData={page} isEdit />
-    </Col>
-  );
-};
-
-export default EditPage;
+export default function BuddyEditPage() {
+  redirect("/settings/account");
+}

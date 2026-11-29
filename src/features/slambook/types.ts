@@ -24,6 +24,7 @@ export type Book = {
 };
 
 export type Person = { id: string; name: string; avatar?: string | null };
+export type RecipientOption = Person & { username?: string; eligible: boolean };
 export type Answers = Record<string, string | string[]>;
 export type Invitation = {
   id: string;
@@ -41,6 +42,9 @@ export type Invitation = {
   questions: Question[] | null;
   answers: Answers | null;
   version: string;
+  responseEditUntil?: string | null;
+  responseReadAt?: string | null;
+  responseEditedAt?: string | null;
 };
 
 export type Privacy = { acceptInvitations: boolean; blocked: Person[] };
@@ -49,6 +53,6 @@ export type NotebookAction =
   | { type: "save"; book: Book }
   | { type: "send"; bookId: string; recipientIds: string[]; message: string; key: string }
   | { type: "cancel" | "decline"; invitationId: string; version: string }
-  | { type: "draft" | "submit"; invitationId: string; version: string; answers: Answers }
+  | { type: "draft" | "submit" | "revise"; invitationId: string; version: string; answers: Answers }
   | { type: "preference"; acceptInvitations: boolean }
   | { type: "block" | "unblock"; userId: string };

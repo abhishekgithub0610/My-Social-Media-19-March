@@ -2,13 +2,8 @@ export type BuddyType = {
   id: string;
   buddyName: string;
   displayName: string;
-  category?: string;
   aboutBuddy: string;
-  buddyImageUrl?: string;
-  types: string[];
+  buddyImageUrl?: string | null;
   isFollowing: boolean;
-  email: string;
-  url: string;
-  phoneNo: number;
   isOwner: boolean;
 };

@@ -16,6 +16,9 @@ export type Invitation = {
   answers?: Record<string, string | string[]>;
   draftSavedAt?: string;
   submittedAt?: string;
+  responseEditUntil?: string | null;
+  responseReadAt?: string | null;
+  responseEditedAt?: string | null;
 };
 export type PageResult<T> = { items: T[]; hasMore: boolean };
 const safeFields = new Set(["status", "isSuccess", "code", "questionCount", "questionVersion",

@@ -1,3 +1,5 @@
-export default function NotificationsPage(){
-  return <div>Notifications Page</div>;
+import NotificationDropdown from "@/shared/components/layout/NotificationDropdown";
+
+export default function NotificationsPage() {
+  return <NotificationDropdown standalone />;
 }

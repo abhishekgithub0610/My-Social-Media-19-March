@@ -1,126 +1,46 @@
 "use client";
-import { Card, CardBody, CardHeader, CardTitle, Nav } from "react-bootstrap";
-import {
-  getFollowingBuddies,
-  getBuddies,
-  getSuggestedBuddies,
-} from "@/features/buddies/services/buddyApi";
+
+import { useState } from "react";
+import { Button, Card, CardBody, CardHeader, CardTitle } from "react-bootstrap";
+import { useAuthRedirect } from "@/features/account/hooks/useAuthRedirect";
+import { useBuddies } from "../hooks/useBuddies";
 import BuddyRow from "./BuddyRow";
-import { useEffect, useState } from "react";
 
-type BuddyType = {
-  id: string;
-  displayName: string;
-  aboutBuddy: string;
-  buddyImageUrl?: string;
-  isFollowing: boolean;
-};
-
-const BuddyList = () => {
-  //const PageList = async () => {
-  const [buddies, setBuddies] = useState<BuddyType[]>([]);
-
-  const [activeTab, setActiveTab] = useState<"following" | "suggestions">(
-    "suggestions",
-  );
-
-  useEffect(() => {
-    const fetchBuddies = async () => {
-      let data: BuddyType[] = [];
-
-      if (activeTab === "following") {
-        data = await getFollowingBuddies();
-      } else {
-        data = await getSuggestedBuddies();
-      }
-
-      setBuddies(data);
-    };
-
-    fetchBuddies();
-  }, [activeTab]);
-
-  const getButtonStyle = (type: "following" | "suggestions" | "create") => {
-    const isActive = activeTab === type;
-
-    return {
-      fontSize: "13px",
-      padding: "8px 18px",
-      borderRadius: "999px",
-      border: "0",
-      fontWeight: 600,
-      minHeight: "40px",
-      display: "flex",
-      alignItems: "center",
-      justifyContent: "center",
-      transition: "all 0.2s ease",
-      whiteSpace: "nowrap" as const,
-      boxShadow:
-        isActive || type === "create"
-          ? "0 2px 8px rgba(79, 70, 229, 0.25)"
-          : "none",
-
-      background:
-        type === "create"
-          ? "linear-gradient(135deg, #10b981, #059669)" // green
-          : isActive
-            ? "linear-gradient(135deg, #4f46e5, #3b82f6)" // blue active
-            : "#f8f9fa",
-
-      color: type === "create" || isActive ? "#fff" : "#212529",
-
-      cursor: "pointer",
-    };
-  };
+export default function BuddyList() {
+  useAuthRedirect();
+  const [tab, setTab] = useState<"following" | "suggestions">("suggestions");
+  const buddies = useBuddies(tab);
 
   return (
     <Card className="border-0 shadow-sm rounded-4">
-      <CardHeader className="border-0 bg-white pb-3">
-        <div className="d-flex flex-column gap-3">
-          {/* Title */}
-          <CardTitle className="mb-0 fw-bold fs-5">Buddies</CardTitle>
-
-          {/* Buttons */}
-          <div className="d-flex flex-wrap gap-2 align-items-center">
-            <button
-              onClick={() => setActiveTab("following")}
-              style={getButtonStyle("following")}
-            >
-              Buddies You Follow
-            </button>
-
-            <button
-              onClick={() => setActiveTab("suggestions")}
-              style={getButtonStyle("suggestions")}
-            >
-              New Buddy Suggestions
-            </button>
-
-            {/* <button
-              onClick={() => router.push("/pages/create")}
-              style={getButtonStyle("create")}
-            >
-              + Create Page
-            </button> */}
-
-            {/* <Link
-              href="/buddies/create"
-              className="btn"
-              style={getButtonStyle("create")}
-            >
-              + Create Buddy
-            </Link> */}
-          </div>
+      <CardHeader className="border-0 pb-3">
+        <CardTitle as="h1" className="fs-5 mb-3">Buddies</CardTitle>
+        <div className="d-flex flex-wrap gap-2">
+          <Button className="rounded-pill" variant={tab === "following" ? "primary" : "light"}
+            aria-pressed={tab === "following"} onClick={() => setTab("following")}>
+            Buddies You Follow
+          </Button>
+          <Button className="rounded-pill" variant={tab === "suggestions" ? "primary" : "light"}
+            aria-pressed={tab === "suggestions"} onClick={() => setTab("suggestions")}>
+            New Buddy Suggestions
+          </Button>
         </div>
       </CardHeader>
-
-      <CardBody className="pt-2">
-        {(buddies ?? []).map((buddy: BuddyType) => (
-          <BuddyRow key={buddy.id} buddy={buddy} />
-        ))}
+      <CardBody>
+        {buddies.isPending && <p role="status">Loading buddies…</p>}
+        {buddies.isError && (
+          <div role="alert">
+            Couldn’t load buddies.{" "}
+            <Button size="sm" onClick={() => void buddies.refetch()}>Retry</Button>
+          </div>
+        )}
+        {buddies.data?.length === 0 && (
+          <p className="mb-0 text-muted">
+            {tab === "following" ? "You haven’t followed anyone yet." : "No buddy suggestions right now."}
+          </p>
+        )}
+        {buddies.data?.map((buddy) => <BuddyRow key={buddy.id} buddy={buddy} />)}
       </CardBody>
     </Card>
   );
-};
-
-export default BuddyList;
+}

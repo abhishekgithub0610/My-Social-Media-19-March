@@ -1,12 +1,12 @@
 import { useRef, useState } from "react";
 import { Button, Form, ProgressBar, Stack } from "react-bootstrap";
 import { BsLock } from "react-icons/bs";
-import type { Answers, Invitation, Person } from "../types";
+import type { Answers, Invitation, RecipientOption } from "../types";
 import { hasAnswer, validateAnswers } from "../validation";
 import { AnswerPages, QuestionFields } from "./QuestionFields";
 
 export function SendForm({ contacts, preselected, unavailable, busy, send }: {
-  contacts: Person[];
+  contacts: RecipientOption[];
   preselected?: string;
   unavailable: Set<string>;
   busy: boolean;
@@ -14,10 +14,12 @@ export function SendForm({ contacts, preselected, unavailable, busy, send }: {
 }) {
   const [search, setSearch] = useState("");
   const [message, setMessage] = useState("");
-  const [selected, setSelected] = useState<string[]>(preselected && contacts.some(({ id }) => id === preselected) && !unavailable.has(preselected) ? [preselected] : []);
+  const [selected, setSelected] = useState<string[]>(preselected &&
+    contacts.some(({ id, eligible }) => id === preselected && eligible) && !unavailable.has(preselected) ? [preselected] : []);
   const attempt = useRef<{ payload: string; key: string } | null>(null);
-  const matches = contacts.filter(({ name }) => name.toLowerCase().includes(search.trim().toLowerCase()));
-  const recipientIds = contacts.filter(({ id }) => selected.includes(id) && !unavailable.has(id)).map(({ id }) => id).sort();
+  const term = search.trim().toLowerCase().replace(/^@/, "");
+  const matches = contacts.filter(({ name, username }) => name.toLowerCase().includes(term) || username?.toLowerCase().includes(term));
+  const recipientIds = contacts.filter(({ id, eligible }) => eligible && selected.includes(id) && !unavailable.has(id)).map(({ id }) => id).sort();
   function submit() {
     const note = message.trim();
     const payload = JSON.stringify([recipientIds, note]);
@@ -25,15 +27,19 @@ export function SendForm({ contacts, preselected, unavailable, busy, send }: {
     send(recipientIds, note, attempt.current.key);
   }
   return <Stack gap={3}>
-    <Form.Control type="search" aria-label="Search eligible friends" placeholder="Search eligible friends" value={search} onChange={(e) => setSearch(e.target.value)} />
+    <Form.Control type="search" aria-label="Search people you follow" placeholder="Search by name or username"
+      value={search} maxLength={100} onChange={(e) => setSearch(e.target.value)} />
     <fieldset>
-      <legend className="fs-6">Friends</legend>
-      {!matches.length && <p className="text-body-secondary">{contacts.length
-        ? "No eligible friends match your search."
-        : "No eligible friends. You and your friend must follow each other, and your friend must accept Slambook invitations."}</p>}
-      {matches.map(({ id, name }) => <Form.Check key={id} id={`recipient-${id}`} checked={recipientIds.includes(id)}
-        disabled={busy || unavailable.has(id) || (!selected.includes(id) && recipientIds.length >= 10)}
-        label={unavailable.has(id) ? `${name} (already invited)` : name}
+      <legend className="fs-6">People you follow</legend>
+      {matches.some(({ eligible }) => !eligible) && <p className="small text-body-secondary">
+        To send a Slambook, you must follow each other and the recipient must be able to receive invitations.
+      </p>}
+      {!matches.length && <p className="text-body-secondary" role="status">{contacts.length
+        ? "No people you follow match your search."
+        : "You haven’t followed anyone yet."}</p>}
+      {matches.map(({ id, name, eligible }) => <Form.Check key={id} id={`recipient-${id}`} checked={recipientIds.includes(id)}
+        disabled={busy || !eligible || unavailable.has(id) || (!selected.includes(id) && recipientIds.length >= 10)}
+        label={unavailable.has(id) ? `${name} (already invited)` : eligible ? name : `${name} (unavailable for invitations)`}
         onChange={(e) => setSelected(e.target.checked ? [...selected, id] : selected.filter((entry) => entry !== id))} />)}
     </fieldset>
     <Form.Group controlId="invitation-message"><Form.Label>Personal message (optional)</Form.Label>
@@ -46,9 +52,10 @@ export function SendForm({ contacts, preselected, unavailable, busy, send }: {
   </Stack>;
 }
 
-export function ResponseForm({ item, busy, save }: {
+export function ResponseForm({ item, busy, save, revising = false }: {
   item: Invitation;
   busy: boolean;
+  revising?: boolean;
   save: (answers: Answers, submit: boolean, version: string) => void;
 }) {
   const [answers, setAnswers] = useState(item.answers ?? {});
@@ -57,10 +64,12 @@ export function ResponseForm({ item, busy, save }: {
   const [error, setError] = useState("");
   const questions = item.questions ?? [];
   const answered = questions.filter(({ id }) => hasAnswer(answers[id])).length;
-  function review() {
+  function finish(submit: boolean) {
     const issue = validateAnswers(questions, answers, true);
     setError(issue ?? "");
-    if (!issue) setPreview(true);
+    if (issue) return;
+    if (submit) save(answers, true, version);
+    else setPreview(true);
   }
   return <Stack gap={3}>
     <p className="mb-0"><BsLock aria-hidden /> Your submitted answers are shared with {item.sender.name}.</p>
@@ -72,11 +81,11 @@ export function ResponseForm({ item, busy, save }: {
       <QuestionFields questions={questions} answers={answers} onAnswer={busy ? undefined : (id, value) => setAnswers({ ...answers, [id]: value })} />}
     {error && <p className="text-danger mb-0" role="alert">{error}</p>}
     <div className="d-flex flex-wrap gap-2">
-      <Button variant="outline-secondary" disabled={busy} onClick={() => save(answers, false, version)}>Save answer draft</Button>
-      {preview ? <>
-        <Button variant="outline-primary" disabled={busy} onClick={() => setPreview(false)}>Back to answers</Button>
-        <Button disabled={busy} onClick={() => save(answers, true, version)}>{busy ? "Submitting…" : "Submit answers"}</Button>
-      </> : <Button disabled={busy} onClick={review}>Review answers</Button>}
+      {!revising && <Button variant="outline-secondary" disabled={busy} onClick={() => save(answers, false, version)}>Save answer draft</Button>}
+      <Button variant="outline-primary" disabled={busy} onClick={() => preview ? setPreview(false) : finish(false)}>
+        {preview ? "Back to answers" : "Review answers"}
+      </Button>
+      <Button disabled={busy} onClick={() => finish(true)}>{revising ? "Resend response" : "Submit answers"}</Button>
     </div>
   </Stack>;
 }

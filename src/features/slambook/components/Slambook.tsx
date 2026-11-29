@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Alert, Badge, Button, Container, Form, Modal, Spinner } from "react-bootstrap";
 import { BsBook, BsHeart, BsInbox, BsJournal, BsLock, BsPencil, BsPlusLg, BsSend } from "react-icons/bs";
 import { useAuthStore } from "@/features/account/store/authStore";
@@ -26,12 +26,24 @@ type Panel =
   | { type: "choose"; recipientId: string }
   | { type: "send"; book: Book; recipientId?: string }
   | { type: "invitation"; item: Invitation }
+  | { type: "revise"; item: Invitation }
   | { type: "privacy" }
   | { type: "block"; item: Invitation; person: Person }
   | { type: "confirm"; item: Invitation; action: "cancel" | "decline" };
 
 const date = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
 const displayDate = (value: string) => date.format(new Date(value));
+const dateTime = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
+
+function responseReceipt(item: Invitation) {
+  if (item.responseReadAt) return "Read " + dateTime.format(new Date(item.responseReadAt));
+  return item.responseEditUntil ? "Unread" : "Read status unavailable";
+}
+
+function canRevise(item: Invitation, now: number) {
+  return item.status === "completed" && !item.responseReadAt && Boolean(item.responseEditUntil &&
+    now < Date.parse(item.responseEditUntil));
+}
 
 function Loading() {
   return <div role="status" className="placeholder-glow p-4">
@@ -49,15 +61,23 @@ function Avatar({ person }: { person: Person }) {
     <span className={styles.avatar} aria-hidden>{person.name.slice(0, 1)}</span>;
 }
 
-function Notebook({ actorId }: { actorId: string }) {
-  const [section, setSection] = useState<Section>("books");
+function Notebook({ actorId, initialSection }: { actorId: string; initialSection: Section }) {
+  const [section, setSection] = useState<Section>(initialSection);
   const [panel, setPanel] = useState<Panel>();
   const [search, setSearch] = useState("");
   const [direction, setDirection] = useState("all");
   const [notice, setNotice] = useState("");
+  const [now, setNow] = useState(Date.now);
   const { books: booksQuery, invitations: invitationsQuery, contacts, detail, privacy, change } = useNotebook(
     actorId, panel?.type === "invitation" ? panel.item.id : undefined, panel?.type === "send", panel?.type === "privacy",
   );
+  const editDeadline = panel?.type === "revise" ? panel.item.responseEditUntil : detail.data?.responseEditUntil;
+  useEffect(() => {
+    if (!editDeadline) return;
+    const remaining = Date.parse(editDeadline) - Date.now();
+    const timer = window.setTimeout(() => setNow(Date.now()), Math.max(0, remaining));
+    return () => window.clearTimeout(timer);
+  }, [editDeadline]);
 
   const books = booksQuery.data ?? [];
   const invitations = invitationsQuery.data ?? [];
@@ -128,6 +148,7 @@ function Notebook({ actorId }: { actorId: string }) {
       <h3>{item.title}</h3>
       {item.description && <p>{item.description}</p>}
       {item.message && <blockquote className={styles.note}>{item.message}</blockquote>}
+      {inbound && item.status === "completed" && <p className="small text-body-secondary">{responseReceipt(item)}</p>}
       <div className={styles.cardFooter}>
         <small>{item.questionCount} questions</small>
         <Button size="sm" variant="outline-primary" onClick={() => open({ type: "invitation", item })}>
@@ -139,8 +160,14 @@ function Notebook({ actorId }: { actorId: string }) {
 
   const cards = section === "books" ? ready.map(bookCard) : section === "drafts" ? [...drafts.map(bookCard), ...answerDrafts.map(invitationCard)] :
     (section === "received" ? received : section === "sent" ? sent : matchingCompleted).map(invitationCard);
-  const item = detail.data;
+  const detailItem = detail.data;
+  const listedItem = detailItem && received.find(({ id }) => id === detailItem.id);
+  const item = detailItem && { ...detailItem, responseReadAt: detailItem.responseReadAt ?? listedItem?.responseReadAt };
+  const editing = panel?.type === "revise" ? panel.item : undefined;
+  const currentEditing = editing && received.find(({ id }) => id === editing.id);
+  const editingAllowed = editing && canRevise(currentEditing ?? editing, now);
   const modalTitle = panel?.type === "edit" ? "Edit slambook" : panel?.type === "send" ? `Invite friends · ${panel.book.title}` :
+    panel?.type === "revise" ? `Edit response · ${panel.item.title}` :
     panel?.type === "privacy" ? "Slambook privacy" : panel?.type === "block" ? `Block ${panel.person.name}?` :
     panel?.type === "choose" ? "Choose a slambook to send" : panel?.type === "confirm" ?
       panel.action === "cancel" ? "Cancel this invitation?" : "Decline this invitation?" : panel?.item.title;
@@ -233,7 +260,11 @@ function Notebook({ actorId }: { actorId: string }) {
           {item.message && <blockquote className={styles.note}>{item.message}</blockquote>}
           {item.status === "completed" && <>
             <p className="small"><BsLock aria-hidden /> Private memory · Answered by {item.recipient.name} on {displayDate(item.submittedAt ?? item.sentAt)}</p>
+            {item.recipient.id === actorId && <p className="small" role="status">{responseReceipt(item)}</p>}
+            {item.responseEditedAt && <p className="small text-body-secondary">Edited {dateTime.format(new Date(item.responseEditedAt))}</p>}
             <AnswerPages questions={item.questions ?? []} answers={item.answers ?? {}} />
+            {item.recipient.id === actorId && canRevise(item, now) && <Button variant="outline-primary"
+              onClick={() => open({ type: "revise", item })}>Edit response</Button>}
           </>}
           {item.status === "pending" && item.recipient.id === actorId && <ResponseForm key={item.id} item={item}
             busy={change.isPending}
@@ -251,6 +282,17 @@ function Notebook({ actorId }: { actorId: string }) {
               Block Slambook invitations
             </Button>
           </div>
+        </>}
+        {editing && <>
+          <p className="small text-body-secondary">You can resend an edited response within 30 minutes of submitting it while it is unread.</p>
+          {!editingAllowed && <Alert variant="warning">This response has been read or its editing window has ended.</Alert>}
+          <ResponseForm key={editing.id} item={editing} busy={change.isPending || !editingAllowed} revising
+            save={(answers, _submit, version) => commit(
+              { type: "revise", invitationId: editing.id, answers, version },
+              "Edited response sent.", "completed",
+            )} />
+          <Button className="mt-3" variant="outline-secondary" disabled={change.isPending}
+            onClick={() => open({ type: "invitation", item: editing })}>Back to response</Button>
         </>}
         {panel?.type === "confirm" && <>
           <p>{panel.action === "cancel" ? "The recipient will no longer be able to answer." : "The sender will see that you declined. Any saved answers for this invitation will be cleared."}</p>
@@ -294,11 +336,13 @@ function Notebook({ actorId }: { actorId: string }) {
   </>;
 }
 
-export default function Slambook() {
+export default function Slambook({ section }: { section?: string } = {}) {
   const user = useAuthStore((state) => state.user);
   const hydrated = useAuthStore((state) => state.isHydrated);
+  const initialSection = section === "received" || section === "sent" || section === "completed"
+    ? section : "books";
   return <Container className={styles.shell}>
-    {!hydrated ? <Loading /> : user ? <Notebook key={user.id} actorId={user.id} /> :
+    {!hydrated ? <Loading /> : user ? <Notebook key={`${user.id}:${initialSection}`} actorId={user.id} initialSection={initialSection} /> :
       <Alert variant="info"><Link href="/sign-in">Sign in</Link> to open your slambook.</Alert>}
   </Container>;
 }

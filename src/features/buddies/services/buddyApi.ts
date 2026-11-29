@@ -1,43 +1,28 @@
 import { baseClient } from "@/shared/api/baseClient";
-import { BuddyType } from "@/shared/types/BuddyType";
-import { ApiResponse } from "@/shared/types/api";
+import type { BuddyType } from "@/shared/types/BuddyType";
+import type { ApiResponse } from "@/shared/types/api";
 
-export const getBuddies = async (): Promise<BuddyType[]> => {
-  const res = await baseClient.get<ApiResponse<BuddyType[]>>("/buddies");
-
-  if (!res.data.isSuccess || !res.data.result) {
-    return [];
+function unwrap<T>(data: ApiResponse<T>): T {
+  if (!data.isSuccess) {
+    throw new Error(data.errors?.[0]?.message || data.message || "The Buddies request failed.");
   }
+  return data.result;
+}
 
-  return res.data.result;
-};
+export async function getBuddies(tab: "following" | "suggestions", signal?: AbortSignal) {
+  const { data } = await baseClient.get<ApiResponse<BuddyType[]>>(`/buddies/${tab}`, { signal });
+  return unwrap(data);
+}
 
-export const getBuddyById = async (id: string): Promise<BuddyType> => {
-  const res = await baseClient.get<ApiResponse<BuddyType>>(`/buddies/${id}`);
-  return res.data.result;
-};
+export async function getBuddyById(id: string) {
+  const { data } = await baseClient.get<ApiResponse<BuddyType>>(`/buddies/${id}`);
+  return unwrap(data);
+}
 
-export const updateBuddyApi = async ({
-  id,
-  formData,
-}: {
-  id: string;
-  formData: FormData;
-}) => {
-  const response = await baseClient.put(`/buddies/${id}`, formData);
-  return response.data.data;
-};
-
-export const getFollowingBuddies = async (): Promise<BuddyType[]> => {
-  const res =
-    await baseClient.get<ApiResponse<BuddyType[]>>("/buddies/following");
-  return res.data.result || [];
-};
-
-export const getSuggestedBuddies = async (): Promise<BuddyType[]> => {
-  const res = await baseClient.get<ApiResponse<BuddyType[]>>(
-    "/buddies/suggestions",
-  );
-
-  return res.data.result || [];
-};
+export async function setBuddyFollow(id: string, follow: boolean) {
+  const path = `/buddies/${id}/follow`;
+  const { data } = follow
+    ? await baseClient.post<ApiResponse<null>>(path)
+    : await baseClient.delete<ApiResponse<null>>(path);
+  unwrap(data);
+}

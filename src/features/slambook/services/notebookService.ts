@@ -1,8 +1,9 @@
 ﻿import { isAxiosError, type AxiosRequestConfig } from "axios";
 import { baseClient } from "@/shared/api/baseClient";
-import type { Book, Invitation, NotebookAction, Person, Privacy } from "../types";
+import { getBuddies } from "@/features/buddies/services/buddyApi";
+import type { Book, Invitation, NotebookAction, Person, Privacy, RecipientOption } from "../types";
 
-type Envelope<T> = { result: T; error?: { message?: string } };
+type Envelope<T> = { result: T; error?: { message?: string }; errors?: { message?: string }[] };
 type Page<T> = { items: T[]; hasMore: boolean };
 
 async function request<T>(config: AxiosRequestConfig): Promise<T> {
@@ -15,7 +16,7 @@ async function request<T>(config: AxiosRequestConfig): Promise<T> {
     return data.result;
   } catch (error) {
     if (!isAxiosError<Envelope<unknown>>(error)) throw error;
-    const message = error.response?.data?.error?.message;
+    const message = error.response?.data?.error?.message ?? error.response?.data?.errors?.[0]?.message;
     if (error.response?.status === 409) {
       throw new Error((message || "This action conflicts with the current state.") + " Reopen the item to load the latest version.");
     }
@@ -37,7 +38,25 @@ async function list<T>(url: string, signal: AbortSignal): Promise<T[]> {
 export const notebookService = {
   books: (signal: AbortSignal) => list<Book>("/books", signal),
   invitations: (signal: AbortSignal) => list<Invitation>("/invitations", signal),
-  contacts: (signal: AbortSignal) => list<Person>("/eligible-recipients", signal),
+  async contacts(signal: AbortSignal): Promise<RecipientOption[]> {
+    const [following, recipients] = await Promise.all([
+      getBuddies("following", signal),
+      list<Person>("/eligible-recipients", signal),
+    ]);
+    const options = new Map<string, RecipientOption>();
+    for (const buddy of following) {
+      options.set(buddy.id.toLowerCase(), {
+        id: buddy.id, name: buddy.displayName, username: buddy.buddyName, eligible: false,
+      });
+    }
+    for (const recipient of recipients) {
+      const key = recipient.id.toLowerCase();
+      const followed = options.get(key);
+      options.set(key, { ...recipient, name: recipient.name || followed?.name || "User",
+        username: followed?.username, eligible: true });
+    }
+    return [...options.values()].sort((a, b) => a.name.localeCompare(b.name));
+  },
   invitation: (id: string, signal: AbortSignal) => request<Invitation>({ url: "/invitations/" + id, signal }),
   privacy: (signal: AbortSignal) => request<Privacy>({ url: "/privacy", signal }),
 
@@ -55,8 +74,9 @@ export const notebookService = {
       }
       case "draft":
       case "submit":
-        return request<Invitation>({ method: action.type === "draft" ? "PUT" : "POST",
-          url: "/invitations/" + action.invitationId + "/" + action.type,
+      case "revise":
+        return request<Invitation>({ method: action.type === "submit" ? "POST" : "PUT",
+          url: "/invitations/" + action.invitationId + "/" + (action.type === "revise" ? "response" : action.type),
           data: { version: action.version, answers: action.answers } });
       case "cancel":
       case "decline":

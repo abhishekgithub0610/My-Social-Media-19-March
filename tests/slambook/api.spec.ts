@@ -109,8 +109,22 @@ test("invitation lifecycle: eligibility, idempotency, private draft, snapshot an
   await call(b, info, "POST", path + "/submit", 409, {
     ...submission, answers: { [input.questions[0].id]: "Changed answer" },
   });
+  expect(Date.parse(completed.responseEditUntil!) - Date.parse(completed.submittedAt!)).toBe(30 * 60 * 1000);
+  expect((await call<Invitation>(b, info, "GET", path, 200)).result.responseReadAt).toBeNull();
+  const revisedAnswers = { [input.questions[0].id]: "Revised answer" };
+  await call(a, info, "PUT", path + "/response", 404, { version: completed.version, answers: revisedAnswers });
+  const revised = (await call<Invitation>(b, info, "PUT", path + "/response", 200, {
+    version: completed.version, answers: revisedAnswers,
+  })).result;
+  expect(revised.responseEditedAt).toBeTruthy();
+  expect(revised.responseEditUntil).toBe(completed.responseEditUntil);
+  expect(revised.responseReadAt).toBeNull();
   const read = (await call<Invitation>(a, info, "GET", path, 200)).result;
-  expect(read.answers).toEqual(answers);
+  expect(read.answers).toEqual(revisedAnswers);
+  expect(read.responseReadAt).toBeTruthy();
+  expect((await call<Invitation>(a, info, "GET", path, 200)).result.responseReadAt).toBe(read.responseReadAt);
+  expect((await call<Invitation>(b, info, "GET", path, 200)).result.responseReadAt).toBe(read.responseReadAt);
+  await call(b, info, "PUT", path + "/response", 409, { version: read.version, answers });
   for (const [actor, direction] of [[a, "sent"], [b, "received"]] as const) {
     const list = (await call<PageResult<Invitation>>(actor, info, "GET",
       root + "/invitations?status=completed&direction=" + direction + "&q=" + encodeURIComponent(input.title), 200)).result;

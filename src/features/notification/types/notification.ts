@@ -24,6 +24,11 @@ export enum NotificationType {
   Mentioned = 4,
   CommentLiked = 5,
   FriendRequest = 6,
+  SlambookInvitation = 7,
+  SlambookSubmitted = 8,
+  SlambookDeclined = 9,
+  SlambookCancelled = 10,
+  CommentReplied = 11,
 }
 
 export interface NotificationActorDto {
@@ -45,6 +50,7 @@ export interface NotificationDto {
   pageName?: string | null;
 
   actor?: NotificationActorDto | null;
+  isFollowingActor?: boolean;
 }
 
 export interface UnreadNotificationCountDto {
