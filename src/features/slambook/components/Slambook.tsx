@@ -4,7 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Alert, Badge, Button, Container, Form, Modal, Spinner } from "react-bootstrap";
-import { BsBook, BsHeart, BsInbox, BsJournal, BsLock, BsPencil, BsPlusLg, BsSend } from "react-icons/bs";
+import { BsBook, BsHeart, BsInbox, BsJournal, BsLock, BsPencil, BsPlusLg, BsSend, BsStars } from "react-icons/bs";
 import { useAuthStore } from "@/features/account/store/authStore";
 import { useNotebook } from "../hooks/useNotebook";
 import type { Book, Invitation, NotebookAction, Person } from "../types";
@@ -171,6 +171,10 @@ function Notebook({ actorId, initialSection }: { actorId: string; initialSection
     panel?.type === "privacy" ? "Slambook privacy" : panel?.type === "block" ? `Block ${panel.person.name}?` :
     panel?.type === "choose" ? "Choose a slambook to send" : panel?.type === "confirm" ?
       panel.action === "cancel" ? "Cancel this invitation?" : "Decline this invitation?" : panel?.item.title;
+  const ModalIcon = panel?.type === "privacy" || panel?.type === "block" ? BsLock :
+    panel?.type === "send" || panel?.type === "choose" ? BsSend :
+    panel?.type === "edit" || panel?.type === "revise" ? BsPencil :
+    panel?.type === "invitation" && item?.status === "completed" ? BsHeart : BsInbox;
 
   return <>
     <div className={styles.demo}>
@@ -181,10 +185,14 @@ function Notebook({ actorId, initialSection }: { actorId: string; initialSection
       <div className={styles.heroContent}>
         <h1 id="slambook-title-heading">Slambook</h1>
         <p>Make a little book of questions, share it with a friend, and keep the stories they write back.</p>
-        <Button className={styles.createButton} onClick={() => create()}><BsPlusLg aria-hidden /> Create new slambook</Button>
+        <Button className={styles.createButton} onClick={() => create()}>
+          <span className={styles.createIcon}><BsPlusLg aria-hidden /></span>
+          Create new slambook
+          <BsStars className={styles.createStars} aria-hidden />
+        </Button>
       </div>
       <div className={styles.heroArt}>
-        <Image src="/slambook/woodland-friends.webp" alt="" fill sizes="(max-width: 700px) 100vw, 570px" priority />
+        <Image src="/slambook/woodland-friends.webp" alt="" fill sizes="(max-width: 700px) 100vw, 55vw" priority />
       </div>
     </section>
     <aside className={styles.activity} aria-label="Slambook activity">
@@ -201,7 +209,7 @@ function Notebook({ actorId, initialSection }: { actorId: string; initialSection
     </nav>
     {notice && <Alert variant="success" dismissible onClose={() => setNotice("")} role="status">{notice}</Alert>}
 
-    <section aria-labelledby="slambook-section">
+    <section className={styles.collection} aria-labelledby="slambook-section">
       <h2 id="slambook-section" className={styles.sectionTitle}>{sections[section][0]}</h2>
       {section === "completed" && <div className={styles.filters}>
         <Form.Control type="search" aria-label="Search by friend or slambook" placeholder="Search by friend or slambook"
@@ -231,7 +239,10 @@ function Notebook({ actorId, initialSection }: { actorId: string; initialSection
 
     <Modal show={Boolean(panel)} onHide={() => !change.isPending && setPanel(undefined)} size="lg" scrollable dialogClassName={styles.dialog}
       backdrop={change.isPending ? "static" : true} keyboard={!change.isPending} aria-labelledby="notebook-modal-title">
-      <Modal.Header closeButton={!change.isPending}><Modal.Title id="notebook-modal-title" as="h2">{modalTitle}</Modal.Title></Modal.Header>
+      <Modal.Header className={styles.modalCover} data-panel={panel?.type} closeButton={!change.isPending}>
+        <span className={styles.modalSticker} aria-hidden><ModalIcon /></span>
+        <Modal.Title id="notebook-modal-title" as="h2">{modalTitle}</Modal.Title>
+      </Modal.Header>
       <Modal.Body aria-busy={change.isPending}>
         {change.isError && <Alert variant="danger">{change.error.message}</Alert>}
         {panel?.type === "edit" && <BookEditor key={panel.book.id} initial={panel.book} busy={change.isPending}
@@ -341,7 +352,7 @@ export default function Slambook({ section }: { section?: string } = {}) {
   const hydrated = useAuthStore((state) => state.isHydrated);
   const initialSection = section === "received" || section === "sent" || section === "completed"
     ? section : "books";
-  return <Container className={styles.shell}>
+  return <Container fluid className={styles.shell}>
     {!hydrated ? <Loading /> : user ? <Notebook key={`${user.id}:${initialSection}`} actorId={user.id} initialSection={initialSection} /> :
       <Alert variant="info"><Link href="/sign-in">Sign in</Link> to open your slambook.</Alert>}
   </Container>;

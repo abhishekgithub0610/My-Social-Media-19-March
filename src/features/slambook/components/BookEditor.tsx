@@ -5,6 +5,7 @@ import { templates } from "../services/fixtures";
 import { questionTypes, type Book, type Question } from "../types";
 import { validateBook } from "../validation";
 import { QuestionFields } from "./QuestionFields";
+import styles from "./slambook.module.css";
 
 export default function BookEditor({ initial, busy, save }: {
   initial: Book;
@@ -53,8 +54,8 @@ export default function BookEditor({ initial, busy, save }: {
         </div>
         {book.questions.length >= 30 && <Form.Text>A slambook can have up to 30 questions.</Form.Text>}
       </Form.Group>
-      {book.questions.map((question, index) => <fieldset className="border rounded p-3" key={question.id}>
-        <legend className="float-none w-auto px-1 fs-6">Question {index + 1}</legend>
+      {book.questions.map((question, index) => <fieldset className={styles.questionCard} key={question.id}>
+        <legend className="fs-6">Question {index + 1}</legend>
         <Stack gap={2}>
           <Form.Control aria-label={`Question ${index + 1} text`} placeholder="Write a question" value={question.prompt} maxLength={250}
             onChange={(e) => update(index, { ...question, prompt: e.target.value })} />

@@ -19,7 +19,7 @@ export function QuestionFields({ questions, answers, onAnswer }: {
       onChange: (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
         onAnswer?.(question.id, event.target.value),
     };
-    return <fieldset disabled={!onAnswer} key={id}>
+    return <fieldset className={styles.questionCard} disabled={!onAnswer} key={id}>
       <legend className="fs-6" id={id}>{index + 1}. {question.prompt || "Untitled question"} <small className="text-body-secondary">({question.required ? "required" : "optional"})</small></legend>
       {question.type === "short" ? <Form.Control {...textControl} maxLength={250} /> :
         question.type === "long" ? <Form.Control as="textarea" {...textControl} rows={3} maxLength={4000} /> : <>

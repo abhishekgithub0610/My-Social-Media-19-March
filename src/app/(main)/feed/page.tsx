@@ -18,6 +18,7 @@ import { useAuthStore } from "@/features/account/store/authStore";
 import { SocialPostType } from "@/types/data";
 import { useState } from "react";
 import FeedTabs from "@/features/post/components/FeedTabs";
+import styles from "./feed.module.css";
 
 //export const metadata: Metadata = { title: "Default Home" };
 type FeedType = "friends" | "page";
@@ -29,7 +30,7 @@ const Home = () => {
 
   return (
     <>
-      <Col md={8} lg={6} className="vstack gap-4">
+      <section aria-label="Feed" className={`vstack gap-4 ${styles.stream}`}>
         {/* <Stories /> */}
         <FeedTabs selectedTab={selectedTab} setSelectedTab={setSelectedTab} />
         {selectedTab === "friends" && (
@@ -46,9 +47,9 @@ const Home = () => {
           feedType={selectedTab as "friends" | "page"}
           pageId="All"
         />{" "}
-      </Col>
+      </section>
 
-      <Col lg={3}>
+      <aside aria-label="Suggestions and news" className={styles.suggestions}>
         <Row className="g-4">
           <Col sm={6} lg={12}>
             <Followers />
@@ -101,7 +102,7 @@ const Home = () => {
             </Card>
           </Col>
         </Row>
-      </Col>
+      </aside>
     </>
   );
 };

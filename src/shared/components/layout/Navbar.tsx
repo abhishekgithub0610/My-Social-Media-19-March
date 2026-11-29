@@ -18,7 +18,7 @@ const Navbar = () => {
   if (!user && !isLoggingOut) return null;
   return (
     <StyledHeader>
-      <div className="container">
+      <div className="container-fluid px-3 px-xl-4">
         <LogoBox />
         <MobileMenuToggle open={open} setOpen={setOpen} />
         <CollapseMenu open={open} isSearch />

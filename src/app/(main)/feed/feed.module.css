@@ -1,0 +1,30 @@
+.layout {
+  --feed-width: 42.5rem;
+  display: grid;
+  grid-template-columns: minmax(0, var(--feed-width));
+  justify-content: center;
+  align-items: start;
+  gap: 1.5rem;
+  padding-inline: clamp(1rem, 2vw, 2rem);
+}
+
+.stream,
+.suggestions {
+  min-width: 0;
+}
+
+@media (min-width: 992px) {
+  .layout {
+    grid-template-columns: minmax(14rem, 1fr) minmax(0, var(--feed-width)) minmax(14rem, 1fr);
+  }
+
+  .profile,
+  .suggestions {
+    width: 100%;
+    max-width: 20.5rem;
+  }
+
+  .suggestions {
+    justify-self: end;
+  }
+}

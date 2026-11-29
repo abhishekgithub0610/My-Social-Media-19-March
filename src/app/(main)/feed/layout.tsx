@@ -12,8 +12,6 @@ import {
   BsVolumeUpFill,
 } from "react-icons/bs";
 import {
-  Col,
-  Container,
   Dropdown,
   DropdownDivider,
   DropdownItem,
@@ -24,7 +22,6 @@ import {
   OffcanvasBody,
   OffcanvasHeader,
   OffcanvasTitle,
-  Row,
 } from "react-bootstrap";
 import { FaXmark } from "react-icons/fa6";
 import { useLayoutContext } from "@/context/useLayoutContext";
@@ -34,58 +31,55 @@ import ProfilePanel from "@/shared/components/layout/ProfilePanel";
 import { profilePanelLinksData1 } from "@/assets/data/layout";
 // import Messaging from "@/Messaging"; // to be confirmed/deleted
 import useViewPort from "@/useViewPort"; // to be confirmed/deleted
+import styles from "./feed.module.css";
 
 const FeedLayout = ({ children }: ChildrenType) => {
   const { messagingOffcanvas, startOffcanvas } = useLayoutContext();
   const { width } = useViewPort();
   return (
     <>
-      <main>
-        <Container>
-          <Row className="g-4">
-            <Col lg={3}>
-              <div className="d-flex align-items-center d-lg-none">
-                <button
-                  onClick={() => {
-                    startOffcanvas.toggle();
-                  }}
-                  className="border-0 bg-transparent"
-                  type="button"
-                  aria-controls="offcanvasSideNavbar"
-                >
-                  <span className="btn btn-primary">
-                    <FaSlidersH />
-                  </span>
-                  <span className="h6 mb-0 fw-bold d-lg-none ms-2">
-                    My profile
-                  </span>
-                </button>
-              </div>
+      <div className={styles.layout}>
+        <div className={styles.profile}>
+          <div className="d-flex align-items-center d-lg-none">
+            <button
+              onClick={() => {
+                startOffcanvas.toggle();
+              }}
+              className="border-0 bg-transparent"
+              type="button"
+              aria-controls="offcanvasSideNavbar"
+            >
+              <span className="btn btn-primary">
+                <FaSlidersH />
+              </span>
+              <span className="h6 mb-0 fw-bold d-lg-none ms-2">
+                My profile
+              </span>
+            </button>
+          </div>
 
-              <nav className="navbar navbar-expand-lg mx-0">
-                <div className="d-none d-lg-block">
+          <nav className="navbar navbar-expand-lg mx-0 p-0">
+            <div className="d-none d-lg-block w-100">
+              <ProfilePanel links={profilePanelLinksData1} />
+            </div>
+
+            <div className="d-lg-none">
+              <Offcanvas
+                show={startOffcanvas.open}
+                onHide={startOffcanvas.toggle}
+                placement="start"
+                className="w-75"
+              >
+                <OffcanvasHeader closeButton />
+                <OffcanvasBody>
                   <ProfilePanel links={profilePanelLinksData1} />
-                </div>
-
-                <div className="d-lg-none">
-                  <Offcanvas
-                    show={startOffcanvas.open}
-                    onHide={startOffcanvas.toggle}
-                    placement="start"
-                    className="w-75"
-                  >
-                    <OffcanvasHeader closeButton />
-                    <OffcanvasBody>
-                      <ProfilePanel links={profilePanelLinksData1} />
-                    </OffcanvasBody>
-                  </Offcanvas>
-                </div>
-              </nav>
-            </Col>
-            {children}
-          </Row>
-        </Container>
-      </main>
+                </OffcanvasBody>
+              </Offcanvas>
+            </div>
+          </nav>
+        </div>
+        {children}
+      </div>
       <div className="d-none d-lg-block">
         <a
           onClick={messagingOffcanvas.toggle}
