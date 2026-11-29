@@ -9,7 +9,6 @@
   --rose: #fbe4ef;
 }
 .shell {
-  max-width: 84rem;
   padding: clamp(1rem, 3vw, 2.5rem) clamp(.85rem, 3vw, 2rem) 4rem;
 }
 .demo, .activity, .cardFooter, .filters {

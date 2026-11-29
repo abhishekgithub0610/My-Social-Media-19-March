@@ -1,4 +1,5 @@
 export const queryKeys = {
+  profilePhotos: ["profile-photos"] as const,
   pages: ["pages"],
   page: (id: string) => ["pages", id],
   pagePerformance: (id: string, period: string) => [

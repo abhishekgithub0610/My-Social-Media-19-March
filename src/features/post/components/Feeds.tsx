@@ -1,4 +1,6 @@
 "use client";
+import { useQueryClient } from "@tanstack/react-query";
+import { queryKeys } from "@/config/queryKeys";
 import Link from "next/link";
 import type { CommentType, SocialPostType } from "@/types/data"; // to be deleted/confirmed
 import { timeSince } from "@/utils/date"; // to be deleted/confirmed
@@ -986,6 +988,7 @@ const Feeds = ({
   // not by Feeds.
   // ============================================================
 
+  const queryClient = useQueryClient();
   const { openImages } = useImageViewer();
 
   // ============================================================
@@ -1054,6 +1057,7 @@ const Feeds = ({
 
     try {
       await hidePostPreference(postId);
+      void queryClient.invalidateQueries({ queryKey: queryKeys.profilePhotos });
       setPosts((previous) => previous.filter((post) => post.id !== postId));
       toast.success("Post hidden from your feeds");
     } catch (error) {
@@ -1557,6 +1561,9 @@ const Feeds = ({
         editingFiles.length ? editingFiles : undefined,
       );
 
+      if (editingFiles.length > 0) {
+        void queryClient.invalidateQueries({ queryKey: queryKeys.profilePhotos });
+      }
       const updatedContent = response?.result?.content ?? nextContent;
 
       setPosts((prev) =>
@@ -1604,6 +1611,7 @@ const Feeds = ({
     const timeout = setTimeout(async () => {
       try {
         await deletePost(postId);
+        void queryClient.invalidateQueries({ queryKey: queryKeys.profilePhotos });
         toast.success("Post deleted permanently");
       } catch {
         toast.error("Delete failed");

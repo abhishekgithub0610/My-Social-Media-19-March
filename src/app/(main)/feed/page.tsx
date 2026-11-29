@@ -1,29 +1,16 @@
 "use client";
-import {
-  Card,
-  CardBody,
-  CardHeader,
-  CardTitle,
-  Col,
-  Row,
-} from "react-bootstrap";
+import { Col, Row } from "react-bootstrap";
+import LatestBlogsCard from "@/features/blog/components/LatestBlogsCard";
 // import Stories from "@/features/post/components/Stories";
 import Feeds from "@/features/post/components/Feeds";
 import Followers from "@/Followers"; // to be confirmed/deleted
 import CreatePostCard from "@/features/post/components/CreatePostCard";
-import Link from "next/link";
-import LoadContentButton from "@/LoadContentButton"; // to be confirmed/deleted
-import type { Metadata } from "next";
-import { useAuthStore } from "@/features/account/store/authStore";
 import { SocialPostType } from "@/types/data";
 import { useState } from "react";
 import FeedTabs from "@/features/post/components/FeedTabs";
 import styles from "./feed.module.css";
 
-//export const metadata: Metadata = { title: "Default Home" };
-type FeedType = "friends" | "page";
 const Home = () => {
-  const state = useAuthStore.getState();
   const [posts, setPosts] = useState<SocialPostType[]>([]);
 
   const [selectedTab, setSelectedTab] = useState("page");
@@ -49,57 +36,14 @@ const Home = () => {
         />{" "}
       </section>
 
-      <aside aria-label="Suggestions and news" className={styles.suggestions}>
+      <aside aria-label="Suggestions and blogs" className={styles.suggestions}>
         <Row className="g-4">
           <Col sm={6} lg={12}>
             <Followers />
           </Col>
 
           <Col sm={6} lg={12}>
-            <Card>
-              <CardHeader className="pb-0 border-0">
-                <CardTitle className="mb-0">Today’s news</CardTitle>
-              </CardHeader>
-              <CardBody>
-                <div className="mb-3">
-                  <h6 className="mb-0">
-                    <Link href="/blogs/details">
-                      Ten questions you should answer truthfully
-                    </Link>
-                  </h6>
-                  <small>2hr</small>
-                </div>
-
-                <div className="mb-3">
-                  <h6 className="mb-0">
-                    <Link href="/blogs/details">
-                      Five unbelievable facts about money
-                    </Link>
-                  </h6>
-                  <small>3hr</small>
-                </div>
-
-                <div className="mb-3">
-                  <h6 className="mb-0">
-                    <Link href="/blogs/details">
-                      Best Pinterest Boards for learning about business
-                    </Link>
-                  </h6>
-                  <small>4hr</small>
-                </div>
-
-                <div className="mb-3">
-                  <h6 className="mb-0">
-                    <Link href="/blogs/details">
-                      Skills that you can learn from business
-                    </Link>
-                  </h6>
-                  <small>6hr</small>
-                </div>
-
-                <LoadContentButton name="View all latest news" />
-              </CardBody>
-            </Card>
+            <LatestBlogsCard />
           </Col>
         </Row>
       </aside>

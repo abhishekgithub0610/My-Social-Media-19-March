@@ -1,5 +1,7 @@
 "use client";
 import Image from "next/image";
+import { useQueryClient } from "@tanstack/react-query";
+import { queryKeys } from "@/config/queryKeys";
 import { useAuthStore } from "@/features/account/store/authStore";
 import { useSearchParams } from "next/navigation";
 import {
@@ -63,6 +65,7 @@ const CreatePostCard = ({
   isUserProfile = false,
   isPagePost = false,
 }: CreatePostCardProps) => {
+  const queryClient = useQueryClient();
   const { toggle: toggleEvent } = useToggle();
   const [loading, setLoading] = useState(false);
   const [text, setText] = useState("");
@@ -164,6 +167,9 @@ const CreatePostCard = ({
       const json = await res.json();
       const post = json.result ?? json;
       onPostCreated?.(mapToFeedPost(post));
+      if (attachments.some(({ file }) => file.type.startsWith("image/"))) {
+        void queryClient.invalidateQueries({ queryKey: queryKeys.profilePhotos });
+      }
 
       setText("");
       setPagePostType(1);

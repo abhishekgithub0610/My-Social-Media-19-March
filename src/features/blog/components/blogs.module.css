@@ -1,0 +1,22 @@
+.list {
+  scroll-margin-top: 5rem;
+}
+
+.cover {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  overflow: hidden;
+  border-radius: var(--bs-border-radius);
+  background: var(--bs-tertiary-bg, #edf0f3);
+}
+
+.cover img {
+  object-fit: cover;
+}
+
+.wideCover {
+  aspect-ratio: 16 / 9;
+}

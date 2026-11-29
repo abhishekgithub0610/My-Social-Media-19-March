@@ -1,19 +1,17 @@
 "use client";
-import GlightBox from "@/shared/components/ui/GlightBox";
+import ProfilePhotos from "@/features/profile/components/ProfilePhotos";
 import { PageContext } from "@/context/PageContext";
 import type { ChildrenType } from "@/types/component";
 import clsx from "clsx";
 import Image from "next/image";
 import Link from "next/link";
-import { usePathname, useRouter, useParams } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import Navbar from "@/shared/components/layout/Navbar";
 import {
   Button,
   Card,
   CardBody,
   CardFooter,
-  CardHeader,
-  CardTitle,
   Col,
   Container,
   Dropdown,
@@ -26,14 +24,11 @@ import {
   BsBookmark,
   BsBriefcase,
   BsCalendar2Plus,
-  BsCalendarDate,
   BsChatLeftText,
-  BsEnvelope,
   BsFileEarmarkPdf,
   BsGear,
   BsGraphUp,
   BsGeoAlt,
-  BsHeart,
   BsLock,
   BsPatchCheckFill,
   BsPencilFill,
@@ -46,97 +41,22 @@ import { getAllUsers } from "@/helpers/data";
 import { experienceData } from "@/experiencedata";
 import avatar7 from "@/assets/images/avatar/07.jpg";
 import background5 from "@/assets/images/bg/05.jpg";
-import album1 from "@/assets/images/albums/01.jpg";
-import album2 from "@/assets/images/albums/02.jpg";
-import album3 from "@/assets/images/albums/03.jpg";
-import album4 from "@/assets/images/albums/04.jpg";
-import album5 from "@/assets/images/albums/05.jpg";
-import { useEffect, useState } from "react";
-import { getUserById } from "@/features/users/services/userApi";
-import { UserProfileType } from "@/features/users/types/user";
+import UserAboutCard from "@/features/profile/components/UserAboutCard";
+import { useProfile } from "@/features/profile/hooks/useProfile";
 import { useAuthStore } from "@/features/account/store/authStore";
-
-const Photos = () => {
-  return (
-    <Card>
-      <CardHeader className="d-sm-flex justify-content-between border-0">
-        <CardTitle>Photos (Coming Soon...)</CardTitle>
-        <Button variant="primary-soft" size="sm">
-          {" "}
-          See all photo
-        </Button>
-      </CardHeader>
-      <CardBody className="position-relative pt-0">
-        <Row className="g-2">
-          <Col xs={6}>
-            <GlightBox href={album1.src} data-gallery="image-popup">
-              <Image
-                className="rounded img-fluid"
-                src={album1}
-                alt="album-image"
-              />
-            </GlightBox>
-          </Col>
-          <Col xs={6}>
-            <GlightBox href={album2.src} data-gallery="image-popup">
-              <Image
-                className="rounded img-fluid"
-                src={album2}
-                alt="album-image"
-              />
-            </GlightBox>
-          </Col>
-          <Col xs={4}>
-            <GlightBox href={album3.src} data-gallery="image-popup">
-              <Image
-                className="rounded img-fluid"
-                src={album3}
-                alt="album-image"
-              />
-            </GlightBox>
-          </Col>
-          <Col xs={4}>
-            <GlightBox href={album4.src} data-gallery="image-popup">
-              <Image
-                className="rounded img-fluid"
-                src={album4}
-                alt="album-image"
-              />
-            </GlightBox>
-          </Col>
-          <Col xs={4}>
-            <GlightBox href={album5.src} data-gallery="image-popup">
-              <Image
-                className="rounded img-fluid"
-                src={album5}
-                alt="album-image"
-              />
-            </GlightBox>
-          </Col>
-        </Row>
-      </CardBody>
-    </Card>
-  );
-};
 
 const UserProfileLayout = ({ children }: ChildrenType) => {
   const pathName = usePathname();
   const router = useRouter();
-  const [user, setUser] = useState<UserProfileType | null>(null);
-  const params = useParams();
   const { user: currentuser } = useAuthStore();
-  const userId = currentuser?.id as string;
+  const { data: user, isError } = useProfile(currentuser?.id);
 
-  useEffect(() => {
-    if (userId) {
-      getUserById(userId).then((data) => {
-        setUser(data);
-      });
-    }
-  }, [userId]);
-  // ✅ GUARD
   if (!user) {
-    return <div className="text-center p-5">Loading profile...</div>;
+    return (
+      <div className="text-center p-5" role="status">
+        {isError ? "Unable to load profile." : "Loading profile..."}
+      </div>
+    );
   }
   return (
     <>
@@ -288,45 +208,10 @@ const UserProfileLayout = ({ children }: ChildrenType) => {
             <Col lg={4}>
               <Row className="g-4">
                 <Col md={6} lg={12}>
-                  <Card>
-                    <CardHeader className="border-0 pb-0">
-                      <CardTitle>About (Coming Soon...)</CardTitle>
-                    </CardHeader>
-                    <CardBody className="position-relative pt-0">
-                      <p>
-                        He moonlights difficult engrossed it, sportsmen.
-                        Interested has all Devonshire difficulty gay assistance
-                        joy.
-                      </p>
-                      <ul className="list-unstyled mt-3 mb-0">
-                        <li className="mb-2">
-                          {" "}
-                          <BsCalendarDate
-                            size={18}
-                            className="fa-fw pe-1"
-                          />{" "}
-                          Born: <strong> October 20, 1990 </strong>{" "}
-                        </li>
-                        <li className="mb-2">
-                          {" "}
-                          <BsHeart
-                            size={18}
-                            className="fa-fw pe-1"
-                          /> Status: <strong> Single </strong>{" "}
-                        </li>
-                        <li>
-                          {" "}
-                          <BsEnvelope
-                            size={18}
-                            className="fa-fw pe-1"
-                          /> Email: <strong> {user.email} </strong>{" "}
-                        </li>
-                      </ul>
-                    </CardBody>
-                  </Card>
+                  <UserAboutCard user={user} />
                 </Col>
                 <Col md={6} lg={12}>
-                  <Photos />
+                  <ProfilePhotos key={user.id} kind="user" id={user.id} picture={user.profilePicture} isOwner={user.isOwner} />
                 </Col>
               </Row>
             </Col>

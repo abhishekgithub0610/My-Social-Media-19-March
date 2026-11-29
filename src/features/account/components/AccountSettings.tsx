@@ -223,7 +223,7 @@ const AccountSettings = () => {
           overview: userData.bio || "",
           phoneNo: userData.phoneNumber || "",
           countryCode: userData.countryCode || "+91",
-          dateOfBirth: userData.dateOfBirth || "",
+          dateOfBirth: userData.dateOfBirth?.split("T")[0] || "",
         });
 
         if (userData.profilePicture) {

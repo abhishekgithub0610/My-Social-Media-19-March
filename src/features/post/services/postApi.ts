@@ -1,6 +1,6 @@
 import { PagedResult, PostFeedDto } from "@/features/post/types/post";
 import { baseClient } from "@/shared/api/baseClient";
-import { ApiResponseResult } from "@/types/api";
+import type { ApiResponse } from "@/shared/types/api";
 export enum ReportReason {
   Spam = 1,
   Harassment = 2,
@@ -15,14 +15,18 @@ export const getFeed = async (
   page: number = 1,
   pageSize: number = 10,
   pageId?: string,
-): Promise<ApiResponseResult<PagedResult<PostFeedDto>>> => {
+  signal?: AbortSignal,
+): Promise<ApiResponse<PagedResult<PostFeedDto>>> => {
   let url = `/posts/feed?page=${page}&pageSize=${pageSize}`;
 
   if (pageId) {
     url += `&pageId=${pageId}`;
   }
 
-  const response = await baseClient.get(url);
+  const response = await baseClient.get<ApiResponse<PagedResult<PostFeedDto>>>(
+    url,
+    { signal },
+  );
 
   return response.data;
 };
@@ -31,9 +35,11 @@ export const getUserFeed = async (
   userId: string,
   page: number = 1,
   pageSize: number = 5,
-): Promise<ApiResponseResult<PagedResult<PostFeedDto>>> => {
-  const response = await baseClient.get(
+  signal?: AbortSignal,
+): Promise<ApiResponse<PagedResult<PostFeedDto>>> => {
+  const response = await baseClient.get<ApiResponse<PagedResult<PostFeedDto>>>(
     `/posts/user-feed?userId=${userId}&page=${page}&pageSize=${pageSize}`,
+    { signal },
   );
 
   return response.data;
@@ -56,9 +62,9 @@ export const hidePostPreference = async (postId: string): Promise<void> => {
 export const getSavedPosts = async (
   page: number = 1,
   pageSize: number = 10,
-): Promise<ApiResponseResult<PagedResult<PostFeedDto>>> => {
+): Promise<ApiResponse<PagedResult<PostFeedDto>>> => {
   const response = await baseClient.get<
-    ApiResponseResult<PagedResult<PostFeedDto>>
+    ApiResponse<PagedResult<PostFeedDto>>
   >("/posts/saved", { params: { page, pageSize } });
 
   return response.data;

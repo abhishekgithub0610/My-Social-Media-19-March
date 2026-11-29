@@ -1,5 +1,6 @@
 "use client";
-import GlightBox from "@/shared/components/ui/GlightBox";
+import AboutCard from "@/shared/components/ui/AboutCard";
+import ProfilePhotos from "@/features/profile/components/ProfilePhotos";
 import { PageContext } from "@/context/PageContext";
 import type { ChildrenType } from "@/types/component";
 import clsx from "clsx";
@@ -12,8 +13,6 @@ import {
   Card,
   CardBody,
   CardFooter,
-  CardHeader,
-  CardTitle,
   Col,
   Container,
   Dropdown,
@@ -25,88 +24,20 @@ import {
 import {
   BsBookmark,
   BsBriefcase,
-  BsCalendarDate,
   BsEnvelope,
   BsGear,
-  BsHeart,
+  BsLink45Deg,
+  BsTag,
   BsLock,
   BsPencilFill,
   BsThreeDots,
 } from "react-icons/bs";
 import { PROFILE_MENU_ITEMS } from "@/assets/data/menu-items";
 import background5 from "@/assets/images/bg/05.jpg";
-import album1 from "@/assets/images/albums/01.jpg";
-import album2 from "@/assets/images/albums/02.jpg";
-import album3 from "@/assets/images/albums/03.jpg";
-import album4 from "@/assets/images/albums/04.jpg";
-import album5 from "@/assets/images/albums/05.jpg";
 import { useEffect, useState } from "react";
 import { getPageById } from "@/features/pages/services/pagesApi";
 import { usePageId } from "@/shared/hooks/usePageId";
 import { PageType } from "@/shared/types/PageType";
-
-const Photos = () => {
-  return (
-    <Card>
-      <CardHeader className="d-sm-flex justify-content-between border-0">
-        <CardTitle>Photos (Coming Soon...)</CardTitle>
-        <Button variant="primary-soft" size="sm">
-          {" "}
-          See all photo
-        </Button>
-      </CardHeader>
-      <CardBody className="position-relative pt-0">
-        <Row className="g-2">
-          <Col xs={6}>
-            <GlightBox href={album1.src} data-gallery="image-popup">
-              <Image
-                className="rounded img-fluid"
-                src={album1}
-                alt="album-image"
-              />
-            </GlightBox>
-          </Col>
-          <Col xs={6}>
-            <GlightBox href={album2.src} data-gallery="image-popup">
-              <Image
-                className="rounded img-fluid"
-                src={album2}
-                alt="album-image"
-              />
-            </GlightBox>
-          </Col>
-          <Col xs={4}>
-            <GlightBox href={album3.src} data-gallery="image-popup">
-              <Image
-                className="rounded img-fluid"
-                src={album3}
-                alt="album-image"
-              />
-            </GlightBox>
-          </Col>
-          <Col xs={4}>
-            <GlightBox href={album4.src} data-gallery="image-popup">
-              <Image
-                className="rounded img-fluid"
-                src={album4}
-                alt="album-image"
-              />
-            </GlightBox>
-          </Col>
-          <Col xs={4}>
-            <GlightBox href={album5.src} data-gallery="image-popup">
-              <Image
-                className="rounded img-fluid"
-                src={album5}
-                alt="album-image"
-              />
-            </GlightBox>
-          </Col>
-        </Row>
-      </CardBody>
-    </Card>
-  );
-};
 
 const PageProfileLayout = ({ children }: ChildrenType) => {
   const pathName = usePathname();
@@ -267,46 +198,17 @@ const PageProfileLayout = ({ children }: ChildrenType) => {
             <Col lg={4}>
               <Row className="g-4">
                 <Col md={6} lg={12}>
-                  <Card>
-                    <CardHeader className="border-0 pb-0">
-                      <CardTitle>About (Coming Soon...)</CardTitle>
-                    </CardHeader>
-                    <CardBody className="position-relative pt-0">
-                      <p>
-                        He moonlights difficult engrossed it, sportsmen.
-                        Interested has all Devonshire difficulty gay assistance
-                        joy.
-                      </p>
-                      <ul className="list-unstyled mt-3 mb-0">
-                        <li className="mb-2">
-                          {" "}
-                          <BsCalendarDate
-                            size={18}
-                            className="fa-fw pe-1"
-                          />{" "}
-                          Born: <strong> October 20, 1990 </strong>{" "}
-                        </li>
-                        <li className="mb-2">
-                          {" "}
-                          <BsHeart
-                            size={18}
-                            className="fa-fw pe-1"
-                          /> Status: <strong> Single </strong>{" "}
-                        </li>
-                        <li>
-                          {" "}
-                          <BsEnvelope
-                            size={18}
-                            className="fa-fw pe-1"
-                          /> Email:{" "}
-                          <strong> stackbros07@gmail.com </strong>{" "}
-                        </li>
-                      </ul>
-                    </CardBody>
-                  </Card>
+                  <AboutCard
+                    description={page.aboutPage}
+                    details={[
+                      { label: "Category", value: page.category, icon: <BsTag /> },
+                      { label: "Email", value: page.email, icon: <BsEnvelope /> },
+                      { label: "Website", value: page.url, icon: <BsLink45Deg /> },
+                    ]}
+                  />
                 </Col>
                 <Col md={6} lg={12}>
-                  <Photos />
+                  <ProfilePhotos key={page.id} kind="page" id={page.id} picture={page.pageImageUrl} isOwner={page.isOwner} />
                 </Col>
               </Row>
             </Col>
