@@ -1,9 +1,11 @@
 import { useRef, useState } from "react";
 import { Button, Form, ProgressBar, Stack } from "react-bootstrap";
-import { BsLock } from "react-icons/bs";
+import { BsArrowLeft, BsArrowRight, BsLock } from "react-icons/bs";
 import type { Answers, Invitation, RecipientOption } from "../types";
 import { hasAnswer, validateAnswers } from "../validation";
 import { AnswerPages, QuestionFields } from "./QuestionFields";
+import { BookCover } from "./BookPreview";
+import styles from "./slambook.module.css";
 
 export function SendForm({ contacts, preselected, unavailable, busy, send }: {
   contacts: RecipientOption[];
@@ -56,18 +58,29 @@ export function ResponseForm({ item, busy, save, revising = false }: {
   item: Invitation;
   busy: boolean;
   revising?: boolean;
-  save: (answers: Answers, submit: boolean, version: string) => void;
+  save: (answers: Answers, submit: boolean, version: string, draftQuestion?: number) => void;
 }) {
   const [answers, setAnswers] = useState(item.answers ?? {});
   const [version] = useState(item.version);
   const [preview, setPreview] = useState(false);
   const [error, setError] = useState("");
+  const [page, setPage] = useState(revising ? 1 : 0);
   const questions = item.questions ?? [];
+  const question = questions[page - 1];
   const answered = questions.filter(({ id }) => hasAnswer(answers[id])).length;
+  const unanswered = questions.findIndex(({ id }) => !hasAnswer(answers[id]));
+  const resumePage = item.draftQuestion ?? (item.draftSavedAt && unanswered >= 0 ? unanswered + 1 : 1);
   function finish(submit: boolean) {
     const issue = validateAnswers(questions, answers, true);
     setError(issue ?? "");
-    if (issue) return;
+    if (issue) {
+      const invalid = questions.findIndex((question) => validateAnswers([question], answers, true));
+      if (invalid >= 0) {
+        setPreview(false);
+        setPage(invalid + 1);
+      }
+      return;
+    }
     if (submit) save(answers, true, version);
     else setPreview(true);
   }
@@ -77,15 +90,31 @@ export function ResponseForm({ item, busy, save, revising = false }: {
       <div className="small mb-1">{answered} of {questions.length} answered</div>
       <ProgressBar aria-label="Answering progress" now={answered} max={questions.length} />
     </div>
-    {preview ? <AnswerPages questions={questions} answers={answers} /> :
-      <QuestionFields questions={questions} answers={answers} onAnswer={busy ? undefined : (id, value) => setAnswers({ ...answers, [id]: value })} />}
+    {preview ? <AnswerPages questions={questions} answers={answers} /> : <section className={styles.preview} aria-label="Answer slambook">
+      {question ? <div className={styles.previewPage} key={question.id}>
+        <QuestionFields questions={[question]} answers={answers} startIndex={page - 1}
+          onAnswer={busy ? undefined : (id, value) => setAnswers((current) => ({ ...current, [id]: value }))} />
+      </div> : <BookCover title={item.title} description={item.description} cover={item.cover ?? "woodland"} />}
+      <div className={styles.previewNavigation}>
+        <Button size="sm" variant="outline-secondary" disabled={busy || page === 0}
+          onClick={() => setPage(page - 1)}><BsArrowLeft aria-hidden /> Back</Button>
+        <span role="status">{page === 0 ? "Cover" : `Question ${page} of ${questions.length}`}</span>
+        <Button size="sm" variant="outline-primary" disabled={busy || page >= questions.length}
+          onClick={() => setPage(page === 0 ? resumePage : page + 1)}>
+          {page === 0 ? item.draftSavedAt ? "Resume draft" : "Open book" : "Next"} <BsArrowRight aria-hidden />
+        </Button>
+      </div>
+    </section>}
     {error && <p className="text-danger mb-0" role="alert">{error}</p>}
     <div className="d-flex flex-wrap gap-2">
-      {!revising && <Button variant="outline-secondary" disabled={busy} onClick={() => save(answers, false, version)}>Save answer draft</Button>}
-      <Button variant="outline-primary" disabled={busy} onClick={() => preview ? setPreview(false) : finish(false)}>
-        {preview ? "Back to answers" : "Review answers"}
-      </Button>
-      <Button disabled={busy} onClick={() => finish(true)}>{revising ? "Resend response" : "Submit answers"}</Button>
+      {(page > 0 || questions.length === 0) && <>
+        {!revising && <Button variant="outline-secondary" disabled={busy}
+          onClick={() => save(answers, false, version, page || undefined)}>Save answer draft</Button>}
+        <Button variant="outline-primary" disabled={busy} onClick={() => preview ? setPreview(false) : finish(false)}>
+          {preview ? "Back to answers" : "Review answers"}
+        </Button>
+        <Button disabled={busy} onClick={() => finish(true)}>{revising ? "Resend response" : "Submit answers"}</Button>
+      </>}
     </div>
   </Stack>;
 }

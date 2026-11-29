@@ -1,18 +1,23 @@
 import { useState } from "react";
 import { Button, Form, Stack } from "react-bootstrap";
 import { BsArrowDown, BsArrowUp, BsTrash } from "react-icons/bs";
+import { covers, type Cover } from "../covers";
 import { templates } from "../services/fixtures";
 import { questionTypes, type Book, type Question } from "../types";
 import { validateBook } from "../validation";
-import { QuestionFields } from "./QuestionFields";
+import BookPreview, { CoverArt } from "./BookPreview";
 import styles from "./slambook.module.css";
 
-export default function BookEditor({ initial, busy, save }: {
+const starters = ["Friendship", "Favourite Things", "Fun and Interesting Questions"];
+
+export default function BookEditor({ initial, initialCover, busy, save }: {
   initial: Book;
+  initialCover: Cover;
   busy: boolean;
   save: (book: Book) => void;
 }) {
   const [book, setBook] = useState(initial);
+  const [cover, setCover] = useState(initialCover);
   const [category, setCategory] = useState(Object.keys(templates)[0]);
   const [preview, setPreview] = useState(false);
   const [error, setError] = useState("");
@@ -28,21 +33,38 @@ export default function BookEditor({ initial, busy, save }: {
     setBook({ ...book, questions });
   }
   function finish(status: Book["status"]) {
-    const candidate = { ...book, status, title: book.title.trim(), description: book.description.trim(),
+    const candidate = { ...book, cover, status, title: book.title.trim(), description: book.description.trim(),
       questions: book.questions.map((q) => ({ ...q, prompt: q.prompt.trim(), options: q.options.map((option) => option.trim()) })) };
     const issue = validateBook(candidate);
     setError(issue ?? "");
     if (!issue) save(candidate);
   }
   return <Stack gap={3}>
-    {preview ? <section><h3>{book.title || "Untitled slambook"}</h3><p>{book.description}</p>
-      <QuestionFields questions={book.questions} answers={{}} /></section> : <>
+    {preview ? <BookPreview book={book} cover={cover} /> : <>
       <Form.Group controlId="slambook-title"><Form.Label>Title</Form.Label>
         <Form.Control value={book.title} maxLength={100} onChange={(e) => setBook({ ...book, title: e.target.value })} />
       </Form.Group>
       <Form.Group controlId="slambook-description"><Form.Label>Description</Form.Label>
         <Form.Control as="textarea" rows={2} value={book.description} maxLength={500} onChange={(e) => setBook({ ...book, description: e.target.value })} />
       </Form.Group>
+      <fieldset>
+        <legend className="fs-6">Choose a cover</legend>
+        <div className={styles.coverChoices}>
+          {(Object.entries(covers) as [Cover, (typeof covers)[Cover]][]).map(([key, option]) =>
+            <label className={styles.coverChoice} key={key}>
+              <input className="visually-hidden" type="radio" name="slambook-cover" value={key}
+                checked={cover === key} onChange={() => setCover(key)} />
+              <span><CoverArt cover={key} /><span>{option.label}</span></span>
+            </label>)}
+        </div>
+      </fieldset>
+      {book.questions.length === 0 && <fieldset className={styles.starters}>
+        <legend className="fs-6">Start with a question</legend>
+        <div className="d-grid gap-2">
+          {starters.map((name) => <Button key={name} size="sm" variant="outline-primary"
+            onClick={() => add(...templates[name])}>{templates[name][0]}</Button>)}
+        </div>
+      </fieldset>}
       <Form.Group controlId="slambook-template"><Form.Label>Question templates</Form.Label>
         <Form.Select value={category} onChange={(e) => setCategory(e.target.value)}>
           {Object.keys(templates).map((name) => <option key={name}>{name}</option>)}

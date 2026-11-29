@@ -1,7 +1,7 @@
 ﻿import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { notebookService } from "../services/notebookService";
 
-export function useNotebook(actorId: string, invitationId: string | undefined, pickerOpen: boolean, privacyOpen: boolean) {
+export function useNotebook(actorId: string, invitationId: string | undefined, pickerOpen: boolean, privacyOpen: boolean, followUpId?: string) {
   const client = useQueryClient();
   const scope = ["slambook", actorId];
   const books = useQuery({
@@ -29,6 +29,12 @@ export function useNotebook(actorId: string, invitationId: string | undefined, p
     queryFn: ({ signal }) => notebookService.privacy(signal),
     enabled: privacyOpen,
   });
+  const followUp = useQuery({
+    queryKey: [...scope, "followUp", followUpId],
+    queryFn: ({ signal }) => notebookService.followUp(followUpId!, signal),
+    enabled: Boolean(followUpId),
+    gcTime: 0,
+  });
   const change = useMutation({
     mutationFn: notebookService.change,
     onSuccess: () => client.invalidateQueries({ queryKey: scope }),
@@ -38,5 +44,5 @@ export function useNotebook(actorId: string, invitationId: string | undefined, p
       }
     },
   });
-  return { books, invitations, contacts, detail, privacy, change };
+  return { books, invitations, contacts, detail, privacy, followUp, change };
 }

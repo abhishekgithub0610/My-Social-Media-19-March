@@ -1,7 +1,7 @@
 ﻿import { isAxiosError, type AxiosRequestConfig } from "axios";
 import { baseClient } from "@/shared/api/baseClient";
 import { getBuddies } from "@/features/buddies/services/buddyApi";
-import type { Book, Invitation, NotebookAction, Person, Privacy, RecipientOption } from "../types";
+import type { Book, FollowUp, Invitation, NotebookAction, Person, Privacy, RecipientOption } from "../types";
 
 type Envelope<T> = { result: T; error?: { message?: string }; errors?: { message?: string }[] };
 type Page<T> = { items: T[]; hasMore: boolean };
@@ -38,6 +38,7 @@ async function list<T>(url: string, signal: AbortSignal): Promise<T[]> {
 export const notebookService = {
   books: (signal: AbortSignal) => list<Book>("/books", signal),
   invitations: (signal: AbortSignal) => list<Invitation>("/invitations", signal),
+  followUp: (id: string, signal: AbortSignal) => request<FollowUp>({ url: "/invitations/" + id + "/follow-up", signal }),
   async contacts(signal: AbortSignal): Promise<RecipientOption[]> {
     const [following, recipients] = await Promise.all([
       getBuddies("following", signal),
@@ -60,12 +61,12 @@ export const notebookService = {
   invitation: (id: string, signal: AbortSignal) => request<Invitation>({ url: "/invitations/" + id, signal }),
   privacy: (signal: AbortSignal) => request<Privacy>({ url: "/privacy", signal }),
 
-  change(action: NotebookAction): Promise<Book | Invitation | string[] | boolean> {
+  change(action: NotebookAction): Promise<Book | Invitation | FollowUp | string[] | boolean> {
     switch (action.type) {
       case "save": {
-        const { id, version, title, description, status, questions } = action.book;
+        const { id, version, title, description, status, questions, cover } = action.book;
         return request<Book>({ method: version ? "PUT" : "POST", url: version ? "/books/" + id : "/books",
-          data: { title, description, status, questions, version } });
+          data: { title, description, status, questions, version, cover } });
       }
       case "send": {
         const { bookId, recipientIds, message, key } = action;
@@ -77,11 +78,16 @@ export const notebookService = {
       case "revise":
         return request<Invitation>({ method: action.type === "submit" ? "POST" : "PUT",
           url: "/invitations/" + action.invitationId + "/" + (action.type === "revise" ? "response" : action.type),
-          data: { version: action.version, answers: action.answers } });
+          data: { version: action.version, answers: action.answers, draftQuestion: action.draftQuestion } });
       case "cancel":
       case "decline":
         return request<Invitation>({ method: "POST", url: "/invitations/" + action.invitationId + "/" + action.type,
           data: { version: action.version } });
+      case "remind":
+        return request<boolean>({ method: "POST", url: "/invitations/" + action.invitationId + "/remind" });
+      case "followUp":
+        return request<FollowUp>({ method: "POST", url: "/invitations/" + action.invitationId + "/follow-up",
+          data: { bookVersion: action.bookVersion, questionIds: action.questionIds } });
       case "preference":
         return request<boolean>({ method: "PUT", url: "/privacy", data: { acceptInvitations: action.acceptInvitations } });
       case "block":

@@ -29,6 +29,8 @@ export enum NotificationType {
   SlambookDeclined = 9,
   SlambookCancelled = 10,
   CommentReplied = 11,
+  SlambookReminder = 12,
+  SlambookFollowUp = 13,
 }
 
 export interface NotificationActorDto {

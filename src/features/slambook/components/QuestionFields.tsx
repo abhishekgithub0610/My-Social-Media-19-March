@@ -3,10 +3,11 @@ import type { Answers, Question } from "../types";
 import { hasAnswer } from "../validation";
 import styles from "./slambook.module.css";
 
-export function QuestionFields({ questions, answers, onAnswer }: {
+export function QuestionFields({ questions, answers, onAnswer, startIndex = 0 }: {
   questions: Question[];
   answers: Answers;
   onAnswer?: (id: string, value: Answers[string]) => void;
+  startIndex?: number;
 }) {
   return <Stack gap={3}>{questions.map((question, index) => {
     const id = `question-${question.id}`;
@@ -20,7 +21,7 @@ export function QuestionFields({ questions, answers, onAnswer }: {
         onAnswer?.(question.id, event.target.value),
     };
     return <fieldset className={styles.questionCard} disabled={!onAnswer} key={id}>
-      <legend className="fs-6" id={id}>{index + 1}. {question.prompt || "Untitled question"} <small className="text-body-secondary">({question.required ? "required" : "optional"})</small></legend>
+      <legend className="fs-6" id={id}>{startIndex + index + 1}. {question.prompt || "Untitled question"} <small className="text-body-secondary">({question.required ? "required" : "optional"})</small></legend>
       {question.type === "short" ? <Form.Control {...textControl} maxLength={250} /> :
         question.type === "long" ? <Form.Control as="textarea" {...textControl} rows={3} maxLength={4000} /> : <>
         <div className={question.type === "rating" ? "d-flex flex-wrap gap-3" : ""}>

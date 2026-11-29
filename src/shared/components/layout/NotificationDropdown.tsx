@@ -78,6 +78,10 @@ const getNotificationText = (notification: NotificationDto): string => {
 
     case NotificationType.SlambookInvitation:
       return `${actorName} sent you a Slambook invitation`;
+    case NotificationType.SlambookReminder:
+      return `${actorName} reminded you about a Slambook invitation`;
+    case NotificationType.SlambookFollowUp:
+      return `${actorName} sent you Slambook follow-up questions`;
     case NotificationType.SlambookSubmitted:
       return `${actorName} completed your Slambook`;
     case NotificationType.SlambookDeclined:
@@ -95,6 +99,8 @@ const getNotificationText = (notification: NotificationDto): string => {
 function getSlambookSection(type: NotificationType) {
   switch (type) {
     case NotificationType.SlambookInvitation:
+    case NotificationType.SlambookReminder:
+    case NotificationType.SlambookFollowUp:
     case NotificationType.SlambookCancelled:
       return "received";
     case NotificationType.SlambookSubmitted:
