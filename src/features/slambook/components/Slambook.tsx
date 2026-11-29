@@ -7,7 +7,6 @@ import { Alert, Badge, Button, Container, Form, Modal, Spinner } from "react-boo
 import { BsBook, BsHeart, BsInbox, BsJournal, BsLock, BsPencil, BsPlusLg, BsSend } from "react-icons/bs";
 import { useAuthStore } from "@/features/account/store/authStore";
 import { useNotebook } from "../hooks/useNotebook";
-import { connections } from "../services/fixtures";
 import type { Book, Invitation, NotebookAction, Person } from "../types";
 import BookEditor from "./BookEditor";
 import { ResponseForm, SendForm } from "./InvitationForms";
@@ -27,6 +26,8 @@ type Panel =
   | { type: "choose"; recipientId: string }
   | { type: "send"; book: Book; recipientId?: string }
   | { type: "invitation"; item: Invitation }
+  | { type: "privacy" }
+  | { type: "block"; item: Invitation; person: Person }
   | { type: "confirm"; item: Invitation; action: "cancel" | "decline" };
 
 const date = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
@@ -42,28 +43,29 @@ function Loading() {
 }
 
 function Avatar({ person }: { person: Person }) {
-  return person.avatar ? <Image src={person.avatar} alt="" width={36} height={36} className={styles.avatar} unoptimized /> :
+  const apiUrl = process.env.NEXT_PUBLIC_API_URL;
+  const avatar = person.avatar && apiUrl ? new URL(person.avatar, new URL(apiUrl, window.location.origin)).href : person.avatar;
+  return avatar ? <Image src={avatar} alt="" width={36} height={36} className={styles.avatar} unoptimized /> :
     <span className={styles.avatar} aria-hidden>{person.name.slice(0, 1)}</span>;
 }
 
-function Notebook({ account, actor }: { account: Person; actor: Person }) {
-  const { notebook, contacts, change } = useNotebook(account, actor.id);
+function Notebook({ actorId }: { actorId: string }) {
   const [section, setSection] = useState<Section>("books");
   const [panel, setPanel] = useState<Panel>();
   const [search, setSearch] = useState("");
   const [direction, setDirection] = useState("all");
   const [notice, setNotice] = useState("");
-  const people = [account, ...connections];
-  const person = (id: string) => people.find((entry) => entry.id === id) ?? { id, name: "Connection" };
+  const { books: booksQuery, invitations: invitationsQuery, contacts, detail, privacy, change } = useNotebook(
+    actorId, panel?.type === "invitation" ? panel.item.id : undefined, panel?.type === "send", panel?.type === "privacy",
+  );
 
-  if (notebook.isPending || contacts.isPending) return <Loading />;
-  if (notebook.isError || contacts.isError) return <Alert variant="danger">
-    The notebook could not be loaded. <Button size="sm" variant="outline-danger" onClick={() => { void notebook.refetch(); void contacts.refetch(); }}>Try again</Button>
-  </Alert>;
-
-  const { books, invitations } = notebook.data;
-  const received = invitations.filter((item) => item.recipientId === actor.id);
-  const sent = invitations.filter((item) => item.senderId === actor.id);
+  const books = booksQuery.data ?? [];
+  const invitations = invitationsQuery.data ?? [];
+  const lists = section === "drafts" ? [booksQuery, invitationsQuery] : [section === "books" ? booksQuery : invitationsQuery];
+  const listError = lists.find((query) => query.isError);
+  const listLoading = lists.some((query) => query.isPending);
+  const received = invitations.filter((item) => item.recipient.id === actorId);
+  const sent = invitations.filter((item) => item.sender.id === actorId);
   const completed = invitations.filter(({ status }) => status === "completed");
   const answerDrafts = received.filter((item) => item.status === "pending" && item.draftSavedAt);
   const drafts = books.filter(({ status }) => status === "draft");
@@ -72,10 +74,10 @@ function Notebook({ account, actor }: { account: Person; actor: Person }) {
   const latest = received[0];
   const counts = { books: ready.length, received: pending, sent: sent.length, completed: completed.length, drafts: drafts.length + answerDrafts.length };
   const matchingCompleted = completed.filter((item) => {
-    const inbound = item.recipientId === actor.id;
-    const other = person(inbound ? item.senderId : item.recipientId);
+    const inbound = item.recipient.id === actorId;
+    const other = inbound ? item.sender : item.recipient;
     return (direction === "all" || (direction === "mine") === inbound) &&
-      [other.name, item.book.title].some((value) => value.toLowerCase().includes(search.trim().toLowerCase()));
+      [other.name, item.title].some((value) => value.toLowerCase().includes(search.trim().toLowerCase()));
   });
 
   function open(next: Panel) {
@@ -83,12 +85,17 @@ function Notebook({ account, actor }: { account: Person; actor: Person }) {
     setPanel(next);
   }
   function create(recipientId?: string) {
-    open({ type: "edit", recipientId, book: { id: crypto.randomUUID(), ownerId: actor.id, title: "", description: "", questions: [], status: "draft" } });
+    open({ type: "edit", recipientId, book: { id: "", title: "", description: "", questions: [], status: "draft" } });
   }
   function commit(action: NotebookAction, message: string, next: Section, nextPanel?: Panel) {
     if (change.isPending) return;
-    change.mutate(action, { onSuccess: () => {
-      setPanel(nextPanel);
+    change.mutate(action, { onSuccess: (result) => {
+      if (action.type === "save" && action.book.status === "ready" && panel?.type === "edit" &&
+          panel.recipientId && typeof result === "object" && "questions" in result && "title" in result) {
+        setPanel({ type: "send", book: { ...action.book, id: result.id, version: result.version }, recipientId: panel.recipientId });
+      } else {
+        setPanel(nextPanel);
+      }
       setNotice(message);
       setSection(next);
     } });
@@ -110,19 +117,19 @@ function Notebook({ account, actor }: { account: Person; actor: Person }) {
   }
 
   function invitationCard(item: Invitation) {
-    const inbound = item.recipientId === actor.id;
-    const other = person(inbound ? item.senderId : item.recipientId);
+    const inbound = item.recipient.id === actorId;
+    const other = inbound ? item.sender : item.recipient;
     return <article key={item.id} className={styles.card}>
       <div className="d-flex align-items-center gap-2 mb-3">
         <Avatar person={other} />
         <div className="flex-grow-1"><strong>{other.name}</strong><div className="small">{inbound ? "From" : "To"} · {displayDate(item.submittedAt ?? item.sentAt)}</div></div>
         <Badge bg={item.status === "completed" ? "success" : "secondary"} className="text-capitalize">{item.status}</Badge>
       </div>
-      <h3>{item.book.title}</h3>
-      {item.book.description && <p>{item.book.description}</p>}
+      <h3>{item.title}</h3>
+      {item.description && <p>{item.description}</p>}
       {item.message && <blockquote className={styles.note}>{item.message}</blockquote>}
       <div className={styles.cardFooter}>
-        <small>{item.book.questions.length} questions</small>
+        <small>{item.questionCount} questions</small>
         <Button size="sm" variant="outline-primary" onClick={() => open({ type: "invitation", item })}>
           {item.status === "completed" ? "Read response" : inbound && item.status === "pending" ? "Open invitation" : "View details"}
         </Button>
@@ -132,12 +139,17 @@ function Notebook({ account, actor }: { account: Person; actor: Person }) {
 
   const cards = section === "books" ? ready.map(bookCard) : section === "drafts" ? [...drafts.map(bookCard), ...answerDrafts.map(invitationCard)] :
     (section === "received" ? received : section === "sent" ? sent : matchingCompleted).map(invitationCard);
-  const item = panel && "item" in panel ? panel.item : undefined;
+  const item = detail.data;
   const modalTitle = panel?.type === "edit" ? "Edit slambook" : panel?.type === "send" ? `Invite friends · ${panel.book.title}` :
+    panel?.type === "privacy" ? "Slambook privacy" : panel?.type === "block" ? `Block ${panel.person.name}?` :
     panel?.type === "choose" ? "Choose a slambook to send" : panel?.type === "confirm" ?
-      panel.action === "cancel" ? "Cancel this invitation?" : "Decline this invitation?" : item?.book.title;
+      panel.action === "cancel" ? "Cancel this invitation?" : "Decline this invitation?" : panel?.item.title;
 
   return <>
+    <div className={styles.demo}>
+      <Link href="/feed" className="text-decoration-none">← Back to feed</Link>
+      <Button variant="outline-secondary" size="sm" onClick={() => open({ type: "privacy" })}>Slambook privacy</Button>
+    </div>
     <section className={styles.hero} aria-labelledby="slambook-title-heading">
       <div className={styles.heroContent}>
         <h1 id="slambook-title-heading">Slambook</h1>
@@ -149,9 +161,11 @@ function Notebook({ account, actor }: { account: Person; actor: Person }) {
       </div>
     </section>
     <aside className={styles.activity} aria-label="Slambook activity">
-      <span><BsInbox aria-hidden /> {pending} pending {pending === 1 ? "invitation" : "invitations"}</span>
-      <span><BsHeart aria-hidden /> {completed.length} completed</span>
-      {latest && <button type="button" onClick={() => open({ type: "invitation", item: latest })}>Latest from {person(latest.senderId).name} <span aria-hidden>→</span></button>}
+      {invitationsQuery.data && <>
+        <span><BsInbox aria-hidden /> {pending} pending {pending === 1 ? "invitation" : "invitations"}</span>
+        <span><BsHeart aria-hidden /> {completed.length} completed</span>
+      </>}
+      {latest && <button type="button" onClick={() => open({ type: "invitation", item: latest })}>Latest from {latest.sender.name} <span aria-hidden>→</span></button>}
     </aside>
 
     <nav aria-label="Slambook sections" className={styles.navigation}>
@@ -169,7 +183,13 @@ function Notebook({ account, actor }: { account: Person; actor: Person }) {
           <option value="all">All responses</option><option value="friends">From friends</option><option value="mine">My submissions</option>
         </Form.Select>
       </div>}
-      {cards.length ? <div className={styles.grid}>{cards}</div> : <div className={styles.empty}>
+      {listError && <Alert variant="danger">
+        {listError.error?.message ?? "Could not load this section."}{" "}
+        <Button size="sm" variant="outline-danger" onClick={() => {
+          for (const query of lists) if (query.isError) void query.refetch();
+        }}>Try again</Button>
+      </Alert>}
+      {cards.length ? <div className={styles.grid}>{cards}</div> : listLoading ? <Loading /> : !listError && <div className={styles.empty}>
         <span className={styles.emptyIcon}><BsJournal aria-hidden /></span>
         <p>{section === "completed" && (search || direction !== "all") ? "No responses match these filters." : {
           books: "Your ready-to-send slambooks will appear here.",
@@ -192,35 +212,44 @@ function Notebook({ account, actor }: { account: Person; actor: Person }) {
             { type: "save", book },
             book.status === "draft" ? "Slambook draft saved." : "Slambook ready to send.",
             book.status === "draft" ? "drafts" : "books",
-            book.status === "ready" && panel.recipientId ? { type: "send", book, recipientId: panel.recipientId } : undefined,
           )} />}
         {panel?.type === "choose" && <div className="d-flex flex-column align-items-start gap-2">
           {ready.map((book) => <Button key={book.id} variant="outline-primary" onClick={() => open({ type: "send", book, recipientId: panel.recipientId })}>{book.title}</Button>)}
           <Button variant={ready.length ? "link" : "primary"} onClick={() => create(panel.recipientId)}>Create a slambook</Button>
         </div>}
-        {panel?.type === "send" && <SendForm key={panel.book.id} contacts={contacts.data} preselected={panel.recipientId}
-          unavailable={new Set(sent.filter((entry) => entry.book.id === panel.book.id && ["pending", "completed"].includes(entry.status)).map(({ recipientId }) => recipientId))}
-          busy={change.isPending} send={(recipientIds, message) => commit(
-            { type: "send", bookId: panel.book.id, recipientIds, message }, "Invitation sent.", "sent")} />}
+        {panel?.type === "send" && (contacts.isPending ? <Loading /> : contacts.isError ? <Alert variant="danger">
+          {contacts.error.message} <Button size="sm" variant="outline-danger" onClick={() => void contacts.refetch()}>Try again</Button>
+        </Alert> : <SendForm key={panel.book.id} contacts={contacts.data} preselected={panel.recipientId}
+          unavailable={new Set(sent.filter((entry) => entry.bookId === panel.book.id && ["pending", "completed"].includes(entry.status)).map(({ recipient }) => recipient.id))}
+          busy={change.isPending} send={(recipientIds, message, key) => commit(
+            { type: "send", bookId: panel.book.id, recipientIds, message, key }, "Invitation sent.", "sent")} />)}
+        {panel?.type === "invitation" && detail.isPending && <Loading />}
+        {panel?.type === "invitation" && detail.isError && <Alert variant="danger">
+          {detail.error.message} <Button size="sm" variant="outline-danger" onClick={() => void detail.refetch()}>Try again</Button>
+        </Alert>}
         {panel?.type === "invitation" && item && <>
-          <p className="mb-1">{item.book.description}</p>
-          <p className="small text-body-secondary">{person(item.senderId).name} invited {person(item.recipientId).name} on {displayDate(item.sentAt)} · {item.book.questions.length} questions · {item.status}</p>
+          <p className="mb-1">{item.description}</p>
+          <p className="small text-body-secondary">{item.sender.name} invited {item.recipient.name} on {displayDate(item.sentAt)} · {item.questionCount} questions · {item.status}</p>
           {item.message && <blockquote className={styles.note}>{item.message}</blockquote>}
           {item.status === "completed" && <>
-            <p className="small"><BsLock aria-hidden /> Private memory · Answered by {person(item.recipientId).name} on {displayDate(item.submittedAt ?? item.sentAt)}</p>
-            <AnswerPages questions={item.book.questions} answers={item.answers} />
+            <p className="small"><BsLock aria-hidden /> Private memory · Answered by {item.recipient.name} on {displayDate(item.submittedAt ?? item.sentAt)}</p>
+            <AnswerPages questions={item.questions ?? []} answers={item.answers ?? {}} />
           </>}
-          {item.status === "pending" && item.recipientId === actor.id && <ResponseForm key={item.id} item={item}
-            sender={person(item.senderId)} busy={change.isPending}
-            save={(answers, submit) => commit({ type: submit ? "submit" : "draft", invitationId: item.id, answers },
+          {item.status === "pending" && item.recipient.id === actorId && <ResponseForm key={item.id} item={item}
+            busy={change.isPending}
+            save={(answers, submit, version) => commit({ type: submit ? "submit" : "draft", invitationId: item.id, answers, version },
               submit ? "Your answers were submitted." : "Answer draft saved.", submit ? "completed" : "drafts")} />}
           <div className="d-flex flex-wrap gap-2 mt-3">
             {item.status === "pending" && <Button variant="outline-danger" disabled={change.isPending}
-              onClick={() => open({ type: "confirm", item, action: item.senderId === actor.id ? "cancel" : "decline" })}>
-              {item.senderId === actor.id ? "Cancel invitation" : "Decline invitation"}
+              onClick={() => open({ type: "confirm", item, action: item.sender.id === actorId ? "cancel" : "decline" })}>
+              {item.sender.id === actorId ? "Cancel invitation" : "Decline invitation"}
             </Button>}
-            {item.recipientId === actor.id && <Button variant="outline-primary" disabled={change.isPending}
-              onClick={() => open({ type: "choose", recipientId: item.senderId })}>Send a slambook back</Button>}
+            {item.recipient.id === actorId && <Button variant="outline-primary" disabled={change.isPending}
+              onClick={() => open({ type: "choose", recipientId: item.sender.id })}>Send a slambook back</Button>}
+            <Button variant="outline-secondary" disabled={change.isPending}
+              onClick={() => open({ type: "block", item, person: item.sender.id === actorId ? item.recipient : item.sender })}>
+              Block Slambook invitations
+            </Button>
           </div>
         </>}
         {panel?.type === "confirm" && <>
@@ -228,34 +257,40 @@ function Notebook({ account, actor }: { account: Person; actor: Person }) {
           <div className="d-flex gap-2">
             <Button variant="outline-secondary" disabled={change.isPending} onClick={() => open({ type: "invitation", item: panel.item })}>Go back</Button>
             <Button variant="danger" disabled={change.isPending} onClick={() => commit(
-              { type: panel.action, invitationId: panel.item.id },
+              { type: panel.action, invitationId: panel.item.id, version: panel.item.version },
               panel.action === "cancel" ? "Invitation cancelled." : "Invitation declined.",
               panel.action === "cancel" ? "sent" : "received")}>
               {change.isPending ? <Spinner size="sm" aria-label="Saving" /> : panel.action === "cancel" ? "Cancel invitation" : "Decline invitation"}
             </Button>
           </div>
         </>}
+        {panel?.type === "block" && <>
+          <p>Blocking {panel.person.name} prevents new Slambook invitations between you and closes any pending ones.</p>
+          <div className="d-flex gap-2">
+            <Button variant="outline-secondary" disabled={change.isPending} onClick={() => open({ type: "invitation", item: panel.item })}>Go back</Button>
+            <Button variant="danger" disabled={change.isPending} onClick={() => commit(
+              { type: "block", userId: panel.person.id }, `Blocked Slambook invitations with ${panel.person.name}.`, section,
+            )}>Block invitations</Button>
+          </div>
+        </>}
+        {panel?.type === "privacy" && (privacy.isPending ? <Loading /> : privacy.isError ? <Alert variant="danger">
+          {privacy.error.message} <Button size="sm" variant="outline-danger" onClick={() => void privacy.refetch()}>Try again</Button>
+        </Alert> : <>
+          <Form.Check type="switch" role="switch" id="slambook-accept-invitations" label="Accept Slambook invitations"
+            checked={privacy.data.acceptInvitations} disabled={change.isPending}
+            onChange={(event) => commit({ type: "preference", acceptInvitations: event.target.checked }, "Slambook privacy updated.", section, panel)} />
+          <h3 className="h6 mt-4">Blocked people</h3>
+          {privacy.data.blocked.length ? <ul className="list-unstyled mb-0">
+            {privacy.data.blocked.map((person) => <li key={person.id} className="d-flex gap-3 align-items-center my-2">
+              <span>{person.name}</span>
+              <Button size="sm" variant="outline-secondary" disabled={change.isPending} onClick={() => commit(
+                { type: "unblock", userId: person.id }, `Unblocked ${person.name} for Slambook.`, section, panel,
+              )}>Unblock</Button>
+            </li>)}
+          </ul> : <p className="mb-0">No blocked people.</p>}
+        </>)}
       </Modal.Body>
     </Modal>
-  </>;
-}
-
-function DemoNotebook({ account }: { account: Person }) {
-  const [demoId, setDemoId] = useState("");
-  const actor = connections.find(({ id }) => id === demoId) ?? account;
-  return <>
-    <div className={styles.demo}>
-      <Link href="/feed" className="text-decoration-none">← Back to feed</Link>
-      <Form.Group controlId="slambook-demo" className="d-flex align-items-center gap-2">
-        <Form.Label className="mb-0">Demo profile</Form.Label>
-        <Form.Select size="sm" value={demoId} onChange={(event) => setDemoId(event.target.value)} aria-describedby="slambook-demo-note">
-          <option value="">My account</option>
-          {connections.filter(({ eligible }) => eligible).map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
-        </Form.Select>
-      </Form.Group>
-    </div>
-    <p id="slambook-demo-note" className="small text-body-secondary">Demo invitations and answers are stored in this browser. Switch profiles to try both sides of an invitation.</p>
-    <Notebook key={actor.id} account={account} actor={actor} />
   </>;
 }
 
@@ -263,7 +298,7 @@ export default function Slambook() {
   const user = useAuthStore((state) => state.user);
   const hydrated = useAuthStore((state) => state.isHydrated);
   return <Container className={styles.shell}>
-    {!hydrated ? <Loading /> : user ? <DemoNotebook key={user.id} account={{ id: user.id, name: user.name || "My account", avatar: user.avatar }} /> :
+    {!hydrated ? <Loading /> : user ? <Notebook key={user.id} actorId={user.id} /> :
       <Alert variant="info"><Link href="/sign-in">Sign in</Link> to open your slambook.</Alert>}
   </Container>;
 }

@@ -48,9 +48,10 @@ export default function BookEditor({ initial, busy, save }: {
         </Form.Select>
         <Form.Text>{templates[category][0]}</Form.Text>
         <div className="mt-2 d-flex flex-wrap gap-2">
-          <Button size="sm" variant="outline-primary" onClick={() => add(...templates[category])}>Add template question</Button>
-          <Button size="sm" variant="outline-secondary" onClick={() => add()}>Add custom question</Button>
+          <Button size="sm" variant="outline-primary" disabled={book.questions.length >= 30} onClick={() => add(...templates[category])}>Add template question</Button>
+          <Button size="sm" variant="outline-secondary" disabled={book.questions.length >= 30} onClick={() => add()}>Add custom question</Button>
         </div>
+        {book.questions.length >= 30 && <Form.Text>A slambook can have up to 30 questions.</Form.Text>}
       </Form.Group>
       {book.questions.map((question, index) => <fieldset className="border rounded p-3" key={question.id}>
         <legend className="float-none w-auto px-1 fs-6">Question {index + 1}</legend>

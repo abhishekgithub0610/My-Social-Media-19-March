@@ -2,6 +2,10 @@ import type { Answers, Book, Question } from "./types";
 
 export function validateBook(book: Book) {
   if (!book.title.trim()) return "Enter a title for your slambook.";
+  if (book.questions.length > 30) return "A slambook can have up to 30 questions.";
+  if (book.questions.some(({ options }) => options.length > 12 || options.some((option) => option.length > 100))) {
+    return "A question can have up to 12 choices of up to 100 characters each.";
+  }
   if (book.status === "draft") return;
   if (!book.questions.length) return "Add at least one question before marking your slambook ready.";
   for (const [index, question] of book.questions.entries()) {

@@ -1,94 +1,73 @@
-import type { Notebook, NotebookAction, Person } from "../types";
-import { validateAnswers, validateBook } from "../validation";
-import { connections, seedNotebook } from "./fixtures";
+﻿import { isAxiosError, type AxiosRequestConfig } from "axios";
+import { baseClient } from "@/shared/api/baseClient";
+import type { Book, Invitation, NotebookAction, Person, Privacy } from "../types";
 
-function storageKey(account: Person) {
-  return `slambook-demo:v1:${account.id}`;
+type Envelope<T> = { result: T; error?: { message?: string } };
+type Page<T> = { items: T[]; hasMore: boolean };
+
+async function request<T>(config: AxiosRequestConfig): Promise<T> {
+  try {
+    const { data } = await baseClient.request<Envelope<T>>({
+      ...config,
+      url: "/slambook" + config.url,
+    });
+    if (data?.result === undefined) throw new Error("The API returned an unexpected Slambook response.");
+    return data.result;
+  } catch (error) {
+    if (!isAxiosError<Envelope<unknown>>(error)) throw error;
+    const message = error.response?.data?.error?.message;
+    if (error.response?.status === 409) {
+      throw new Error((message || "This action conflicts with the current state.") + " Reopen the item to load the latest version.");
+    }
+    if (error.response?.status === 429) throw new Error("Too many requests. Wait a moment and try again.");
+    if (error.response?.status === 401) throw new Error("Sign in again to use Slambook.");
+    throw new Error(message || "Could not reach Slambook or complete the request. Check the API and try again.");
+  }
 }
 
-function read(account: Person): Notebook {
-  const saved = localStorage.getItem(storageKey(account));
-  return saved ? JSON.parse(saved) : seedNotebook(account);
-}
-
-function ensure(condition: unknown, message: string): asserts condition {
-  if (!condition) throw new Error(message);
+async function list<T>(url: string, signal: AbortSignal): Promise<T[]> {
+  const items: T[] = [];
+  for (let page = 1; ; page++) {
+    const result = await request<Page<T>>({ url, params: { page, size: 50 }, signal });
+    items.push(...result.items);
+    if (!result.hasMore) return items;
+  }
 }
 
 export const notebookService = {
-  async get(account: Person, actorId: string) {
-    const notebook = read(account);
-    return {
-      books: notebook.books.filter((book) => book.ownerId === actorId),
-      invitations: notebook.invitations
-        .filter((item) => item.senderId === actorId || item.recipientId === actorId)
-        .map((item) => item.recipientId === actorId || item.status === "completed"
-          ? item
-          : { ...item, answers: {}, draftSavedAt: undefined }),
-    };
-  },
+  books: (signal: AbortSignal) => list<Book>("/books", signal),
+  invitations: (signal: AbortSignal) => list<Invitation>("/invitations", signal),
+  contacts: (signal: AbortSignal) => list<Person>("/eligible-recipients", signal),
+  invitation: (id: string, signal: AbortSignal) => request<Invitation>({ url: "/invitations/" + id, signal }),
+  privacy: (signal: AbortSignal) => request<Privacy>({ url: "/privacy", signal }),
 
-  async getConnections(account: Person, actorId: string) {
-    return [...connections, { ...account, eligible: true }].filter((person) => person.id !== actorId && person.eligible);
-  },
-
-  async change(account: Person, actorId: string, action: NotebookAction) {
-    const notebook = read(account);
-    if (action.type === "save") {
-      const { book } = action;
-      ensure(book.ownerId === actorId, "This slambook belongs to another person.");
-      const previous = notebook.books.find(({ id }) => id === book.id);
-      ensure(!previous || previous.ownerId === actorId, "This slambook belongs to another person.");
-      const error = validateBook(book);
-      ensure(!error, error ?? "");
-      notebook.books = [book, ...notebook.books.filter(({ id }) => id !== book.id)];
-    } else if (action.type === "send") {
-      const book = notebook.books.find(({ id, ownerId }) => id === action.bookId && ownerId === actorId);
-      ensure(book?.status === "ready", "Mark your slambook ready before sending it.");
-      const recipients = [...new Set(action.recipientIds)];
-      const eligible = [...connections, { ...account, eligible: true }];
-      ensure(recipients.length, "Select at least one friend.");
-      for (const id of recipients) {
-        ensure(id !== actorId && eligible.some((person) => person.id === id && person.eligible), "A selected friend can no longer receive invitations.");
-        ensure(!notebook.invitations.some((item) => item.book.id === book.id &&
-          item.recipientId === id && ["pending", "completed"].includes(item.status)),
-        "A selected friend already has a pending or completed invitation for this slambook.");
+  change(action: NotebookAction): Promise<Book | Invitation | string[] | boolean> {
+    switch (action.type) {
+      case "save": {
+        const { id, version, title, description, status, questions } = action.book;
+        return request<Book>({ method: version ? "PUT" : "POST", url: version ? "/books/" + id : "/books",
+          data: { title, description, status, questions, version } });
       }
-      for (const recipientId of recipients) {
-        notebook.invitations.unshift({
-          id: crypto.randomUUID(), book, recipientId, senderId: actorId,
-          message: action.message.trim(), sentAt: new Date().toISOString(), status: "pending", answers: {},
-        });
+      case "send": {
+        const { bookId, recipientIds, message, key } = action;
+        return request<string[]>({ method: "POST", url: "/invitations", data: { bookId, recipientIds, message },
+          headers: { "Idempotency-Key": key } });
       }
-    } else {
-      const item = notebook.invitations.find(({ id }) => id === action.invitationId);
-      ensure(item?.status === "pending", "This invitation is no longer pending.");
-      if (action.type === "cancel") {
-        ensure(item.senderId === actorId, "Only the sender can cancel.");
-        item.status = "cancelled";
-        item.answers = {};
-        delete item.draftSavedAt;
-      } else {
-        ensure(item.recipientId === actorId, "Only the recipient can update this invitation.");
-        if (action.type === "decline") {
-          item.status = "declined";
-          item.answers = {};
-          delete item.draftSavedAt;
-        } else if ("answers" in action) {
-          const error = validateAnswers(item.book.questions, action.answers, action.type === "submit");
-          ensure(!error, error ?? "");
-          item.answers = action.answers;
-          if (action.type === "submit") {
-            item.status = "completed";
-            item.submittedAt = new Date().toISOString();
-            delete item.draftSavedAt;
-          } else {
-            item.draftSavedAt = new Date().toISOString();
-          }
-        }
-      }
+      case "draft":
+      case "submit":
+        return request<Invitation>({ method: action.type === "draft" ? "PUT" : "POST",
+          url: "/invitations/" + action.invitationId + "/" + action.type,
+          data: { version: action.version, answers: action.answers } });
+      case "cancel":
+      case "decline":
+        return request<Invitation>({ method: "POST", url: "/invitations/" + action.invitationId + "/" + action.type,
+          data: { version: action.version } });
+      case "preference":
+        return request<boolean>({ method: "PUT", url: "/privacy", data: { acceptInvitations: action.acceptInvitations } });
+      case "block":
+      case "unblock":
+        return request<boolean>({ method: action.type === "block" ? "PUT" : "DELETE",
+          url: "/privacy/blocks/" + encodeURIComponent(action.userId) });
     }
-    // Each mock mutation reads and writes synchronously within this tab.
-    localStorage.setItem(storageKey(account), JSON.stringify(notebook));
   },
 };

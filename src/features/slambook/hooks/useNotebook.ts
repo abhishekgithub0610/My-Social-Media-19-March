@@ -1,21 +1,42 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { NotebookAction, Person } from "../types";
+﻿import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { notebookService } from "../services/notebookService";
 
-export function useNotebook(account: Person, actorId: string) {
+export function useNotebook(actorId: string, invitationId: string | undefined, pickerOpen: boolean, privacyOpen: boolean) {
   const client = useQueryClient();
-  const scope = ["slambook", account.id];
-  const notebook = useQuery({
-    queryKey: [...scope, "notebook", actorId],
-    queryFn: () => notebookService.get(account, actorId),
+  const scope = ["slambook", actorId];
+  const books = useQuery({
+    queryKey: [...scope, "books"],
+    queryFn: ({ signal }) => notebookService.books(signal),
+  });
+  const invitations = useQuery({
+    queryKey: [...scope, "invitations"],
+    queryFn: ({ signal }) => notebookService.invitations(signal),
+    refetchInterval: 30_000,
   });
   const contacts = useQuery({
-    queryKey: [...scope, "contacts", actorId],
-    queryFn: () => notebookService.getConnections(account, actorId),
+    queryKey: [...scope, "contacts"],
+    queryFn: ({ signal }) => notebookService.contacts(signal),
+    enabled: pickerOpen,
+  });
+  const detail = useQuery({
+    queryKey: [...scope, "invitation", invitationId],
+    queryFn: ({ signal }) => notebookService.invitation(invitationId!, signal),
+    enabled: Boolean(invitationId),
+    gcTime: 0,
+  });
+  const privacy = useQuery({
+    queryKey: [...scope, "privacy"],
+    queryFn: ({ signal }) => notebookService.privacy(signal),
+    enabled: privacyOpen,
   });
   const change = useMutation({
-    mutationFn: (action: NotebookAction) => notebookService.change(account, actorId, action),
+    mutationFn: notebookService.change,
     onSuccess: () => client.invalidateQueries({ queryKey: scope }),
+    onError: (_error, action) => {
+      if (action.type === "save" && action.book.version) {
+        return client.invalidateQueries({ queryKey: [...scope, "books"] });
+      }
+    },
   });
-  return { notebook, contacts, change };
+  return { books, invitations, contacts, detail, privacy, change };
 }

@@ -16,36 +16,39 @@ export type Question = {
 
 export type Book = {
   id: string;
-  ownerId: string;
+  version?: string;
   title: string;
   description: string;
   questions: Question[];
   status: "draft" | "ready";
 };
 
-export type Person = { id: string; name: string; avatar?: string };
-export type Connection = Person & { eligible: boolean };
+export type Person = { id: string; name: string; avatar?: string | null };
 export type Answers = Record<string, string | string[]>;
 export type Invitation = {
   id: string;
-  book: Book;
-  senderId: string;
-  recipientId: string;
+  bookId: string;
+  title: string;
+  description: string;
+  sender: Person;
+  recipient: Person;
   message: string;
   sentAt: string;
   status: "pending" | "declined" | "cancelled" | "completed";
-  submittedAt?: string;
-  draftSavedAt?: string;
-  answers: Answers;
+  submittedAt: string | null;
+  draftSavedAt: string | null;
+  questionCount: number;
+  questions: Question[] | null;
+  answers: Answers | null;
+  version: string;
 };
 
-export type Notebook = {
-  books: Book[];
-  invitations: Invitation[];
-};
+export type Privacy = { acceptInvitations: boolean; blocked: Person[] };
 
 export type NotebookAction =
   | { type: "save"; book: Book }
-  | { type: "send"; bookId: string; recipientIds: string[]; message: string }
-  | { type: "cancel" | "decline"; invitationId: string }
-  | { type: "draft" | "submit"; invitationId: string; answers: Answers };
+  | { type: "send"; bookId: string; recipientIds: string[]; message: string; key: string }
+  | { type: "cancel" | "decline"; invitationId: string; version: string }
+  | { type: "draft" | "submit"; invitationId: string; version: string; answers: Answers }
+  | { type: "preference"; acceptInvitations: boolean }
+  | { type: "block" | "unblock"; userId: string };

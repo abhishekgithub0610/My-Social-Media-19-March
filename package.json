@@ -6,7 +6,15 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "test:slambook": "playwright test --project=public-browser --project=frontend --project=api",
+    "test:slambook:debug": "playwright test --project=public-browser --project=frontend --project=api --debug",
+    "test:slambook:slow": "playwright test --project=public-browser --project=frontend --project=api --headed",
+    "test:slambook:headed": "playwright test --project=public-browser --project=frontend --project=api --headed",
+    "test:slambook:ui": "playwright test --project=public-browser --project=frontend --project=api --ui",
+    "test:slambook:privacy": "playwright test --project=privacy",
+    "test:slambook:concurrency": "playwright test --project=concurrency",
+    "test:slambook:report": "playwright show-report playwright-report/slambook"
   },
   "dependencies": {
     "@hookform/resolvers": "^5.2.2",
@@ -41,6 +49,7 @@
     "zustand": "^5.0.12"
   },
   "devDependencies": {
+    "@playwright/test": "^1.65.1",
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",
