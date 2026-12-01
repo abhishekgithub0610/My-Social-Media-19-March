@@ -11,7 +11,7 @@ import Image from "next/image";
 import { useEffect } from "react";
 import { Controller } from "react-hook-form";
 import Select from "react-select";
-import { toast } from "react-toastify";
+import { toast } from "react-toastify/unstyled";
 import { useForm } from "react-hook-form";
 import { getErrorMessage } from "@/shared/utils/errorHandler";
 import {

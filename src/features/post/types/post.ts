@@ -43,3 +43,7 @@ export interface PagedResult<T> {
   items: T[];
   hasMore: boolean;
 }
+
+export interface SavedPostsPage extends PagedResult<PostFeedDto> {
+  nextCursor: string | null;
+}

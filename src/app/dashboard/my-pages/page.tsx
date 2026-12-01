@@ -18,7 +18,7 @@ import { useSetPageFeatured } from "@/features/pages/hooks/usePages";
 import { getMyPages } from "@/features/pages/services/pagesApi";
 import { PageType } from "@/shared/types/PageType";
 import { getErrorMessage } from "@/shared/utils/errorHandler";
-import { toast } from "react-toastify";
+import { toast } from "react-toastify/unstyled";
 
 type SortField = "displayName" | "category" | "isFeatured";
 const PAGE_SIZE = 5;

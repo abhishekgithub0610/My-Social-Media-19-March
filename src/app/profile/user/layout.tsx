@@ -48,8 +48,16 @@ import { useAuthStore } from "@/features/account/store/authStore";
 const UserProfileLayout = ({ children }: ChildrenType) => {
   const pathName = usePathname();
   const router = useRouter();
-  const { user: currentuser } = useAuthStore();
+  const { user: currentuser, isHydrated } = useAuthStore();
   const { data: user, isError } = useProfile(currentuser?.id);
+
+  if (isHydrated && !currentuser) {
+    return (
+      <div className="text-center p-5">
+        <Link href="/sign-in">Sign in</Link> to view your profile.
+      </div>
+    );
+  }
 
   if (!user) {
     return (
@@ -182,12 +190,11 @@ const UserProfileLayout = ({ children }: ChildrenType) => {
                         {" "}
                         <Link
                           className={clsx("nav-link", {
-                            active:
-                              (item.url && pathName.startsWith(item.url)) ||
-                              (pathName === "/profile" &&
-                                item.url === "/profile/page"),
+                            active: item.key === "profile-posts"
+                              ? pathName === "/profile/user"
+                              : item.url && pathName.startsWith(item.url),
                           })}
-                          href={item.url ?? ""}
+                          href={item.key === "profile-posts" ? "/profile/user" : item.url ?? ""}
                         >
                           {" "}
                           {item.label}{" "}

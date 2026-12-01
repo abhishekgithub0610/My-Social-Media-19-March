@@ -2,7 +2,7 @@
 //import { SessionProvider } from "next-auth/react";
 import dynamic from "next/dynamic";
 import { useEffect } from "react";
-import { ToastContainer } from "react-toastify";
+import { ToastContainer } from "react-toastify/unstyled";
 
 import { DEFAULT_PAGE_TITLE } from "@/context/constants";
 import { NotificationProvider } from "@/context/useNotificationContext";

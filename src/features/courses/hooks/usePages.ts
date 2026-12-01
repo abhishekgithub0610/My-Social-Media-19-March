@@ -2,7 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { createPageApi, updatePageApi } from "../services/pagesApi";
 
 import { queryKeys } from "@/config/queryKeys";
-import { toast } from "react-toastify";
+import { toast } from "react-toastify/unstyled";
 
 export const useCreatePage = () => {
   const queryClient = useQueryClient();

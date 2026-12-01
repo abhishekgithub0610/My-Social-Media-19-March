@@ -1,4 +1,4 @@
-import { PagedResult, PostFeedDto } from "@/features/post/types/post";
+import { PagedResult, PostFeedDto, SavedPostsPage } from "@/features/post/types/post";
 import { baseClient } from "@/shared/api/baseClient";
 import type { ApiResponse } from "@/shared/types/api";
 export enum ReportReason {
@@ -60,12 +60,13 @@ export const hidePostPreference = async (postId: string): Promise<void> => {
 };
 
 export const getSavedPosts = async (
-  page: number = 1,
-  pageSize: number = 10,
-): Promise<ApiResponse<PagedResult<PostFeedDto>>> => {
-  const response = await baseClient.get<
-    ApiResponse<PagedResult<PostFeedDto>>
-  >("/posts/saved", { params: { page, pageSize } });
+  cursor: string | null,
+  signal?: AbortSignal,
+): Promise<ApiResponse<SavedPostsPage>> => {
+  const response = await baseClient.get<ApiResponse<SavedPostsPage>>(
+    "/posts/saved",
+    { params: { cursor, pageSize: 10 }, signal },
+  );
 
   return response.data;
 };

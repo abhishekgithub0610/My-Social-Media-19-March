@@ -1,12 +1,13 @@
 "use client";
 import { useQueryClient } from "@tanstack/react-query";
+import { postMediaUrl } from "@/features/post/services/postMediaUrl";
 import { queryKeys } from "@/config/queryKeys";
 import Link from "next/link";
 import type { CommentType, SocialPostType } from "@/types/data"; // to be deleted/confirmed
 import { timeSince } from "@/utils/date"; // to be deleted/confirmed
 import Image from "next/image";
 import { useEffect, useState, useRef, useMemo } from "react";
-import { toast } from "react-toastify";
+import { toast } from "react-toastify/unstyled";
 import collaborationImg from "@/assets/images/collaboration.png";
 import { useImageViewer } from "@/shared/components/ui/image-viewer/useImageViewer";
 import {
@@ -122,6 +123,7 @@ const ActionMenu = ({
   onEdit,
   onUnfollow,
   isSaved,
+  isSaving,
   onToggleSave,
   onHidePost,
 }: {
@@ -134,6 +136,7 @@ const ActionMenu = ({
   onEdit: (postId: string, currentContent: string) => void;
   onUnfollow?: () => void;
   isSaved: boolean;
+  isSaving: boolean;
   onToggleSave: (postId: string) => void;
   onHidePost?: (postId: string) => void;
 }) => {
@@ -142,17 +145,19 @@ const ActionMenu = ({
       <DropdownToggle
         as="a"
         className="text-secondary btn btn-secondary-soft-hover py-1 px-2 content-none cursor-pointer"
-        id="cardFeedAction"
+        id={`cardFeedAction-${postId}`}
+        aria-label="Post actions"
       >
         <BsThreeDots />
       </DropdownToggle>
 
       <DropdownMenu
         className="dropdown-menu-end"
-        aria-labelledby="cardFeedAction"
+        aria-labelledby={`cardFeedAction-${postId}`}
       >
         <li>
           <DropdownItem
+            disabled={isSaving}
             onClick={(e) => {
               e.preventDefault();
               onToggleSave(postId);
@@ -163,7 +168,7 @@ const ActionMenu = ({
             ) : (
               <BsBookmark size={22} className="fa-fw pe-2" />
             )}
-            {isSaved ? "Remove saved post" : "Save post"}
+            {isSaving ? "Updating…" : isSaved ? "Remove saved post" : "Save post"}
           </DropdownItem>
         </li>
         {onUnfollow && (
@@ -502,6 +507,7 @@ interface PostCardProps extends SocialPostType {
   onOpenImage: (postId: string, imageIndex: number) => void;
   isFollowingPage: boolean | null;
   isSaved: boolean;
+  isSaving: boolean;
   onToggleSavePost: (postId: string) => void;
   onHidePost?: (postId: string) => void;
   onFollowPage: (pageId: string, pageType: number) => Promise<void>;
@@ -533,6 +539,7 @@ const PostCard = ({
   onOpenImage,
   isFollowingPage,
   isSaved,
+  isSaving,
   onToggleSavePost,
   onHidePost,
   onFollowPage,
@@ -705,25 +712,18 @@ const PostCard = ({
         <div className="d-flex align-items-center justify-content-between">
           <div className="d-flex align-items-center">
             <div className="avatar avatar-story me-2">
-              {socialUser?.avatar && (
-                <span role="button">
-                  {" "}
-                  <Image
-                    className="avatar-img rounded-circle"
-                    src={
-                      pageinfo?.avatar
-                        ? `http://localhost:7120/${pageinfo.avatar}`
-                        : socialUser?.avatar
-                          ? `http://localhost:7120/${socialUser.avatar}`
-                          : "/default-avatar.png"
-                    }
-                    alt="post-avatar"
-                    width={40}
-                    height={40}
-                    unoptimized
-                  />{" "}
-                </span>
-              )}
+              <Image
+                className="avatar-img rounded-circle"
+                src={
+                  pageinfo?.avatar || socialUser?.avatar
+                    ? postMediaUrl(pageinfo?.avatar || socialUser?.avatar || "")
+                    : "/placeholder.jpg"
+                }
+                alt=""
+                width={40}
+                height={40}
+                unoptimized
+              />
             </div>
 
             <div>
@@ -765,6 +765,7 @@ const PostCard = ({
               isOwner={isOwner}
               onEdit={onEditPost}
               isSaved={isSaved}
+              isSaving={isSaving}
               onToggleSave={onToggleSavePost}
               onHidePost={onHidePost}
               onUnfollow={
@@ -974,9 +975,8 @@ const Feeds = ({
   const [page, setPage] = useState(1);
   const [hasMore, setHasMore] = useState(true);
   const [loading, setLoading] = useState(false);
-  const savedPostIds = new Set(
-    posts.filter((post) => post.isSaved).map((post) => post.id),
-  );
+  const pendingSaveIds = useRef(new Set<string>());
+  const [savingPostIds, setSavingPostIds] = useState<ReadonlySet<string>>(new Set());
   const observerRef = useRef<IntersectionObserver | null>(null);
   const { user } = useAuthStore();
   const userId = user?.id;
@@ -1019,12 +1019,13 @@ const Feeds = ({
     }
 
     const post = posts.find((item) => item.id === postId);
-    if (!post) return;
+    if (!post || pendingSaveIds.current.has(postId)) return;
 
-    const isSaved = savedPostIds.has(postId);
+    pendingSaveIds.current.add(postId);
+    setSavingPostIds(new Set(pendingSaveIds.current));
 
     try {
-      if (isSaved) {
+      if (post.isSaved) {
         await removeSavedPostPreference(postId);
         setPosts((previous) =>
           feedType === "saved"
@@ -1043,9 +1044,13 @@ const Feeds = ({
         );
         toast.success("Post saved");
       }
+      await queryClient.invalidateQueries({ queryKey: queryKeys.savedPosts(userId) });
     } catch (error) {
       console.error("Failed to update saved post:", error);
       toast.error("Could not update saved posts. Please try again.");
+    } finally {
+      pendingSaveIds.current.delete(postId);
+      setSavingPostIds(new Set(pendingSaveIds.current));
     }
   };
 
@@ -1612,6 +1617,7 @@ const Feeds = ({
       try {
         await deletePost(postId);
         void queryClient.invalidateQueries({ queryKey: queryKeys.profilePhotos });
+        if (userId) void queryClient.invalidateQueries({ queryKey: queryKeys.savedPosts(userId) });
         toast.success("Post deleted permanently");
       } catch {
         toast.error("Delete failed");
@@ -1712,7 +1718,8 @@ const Feeds = ({
               //  opens the custom Facebook-style viewer.
               // ============================================
               onOpenImage={handleOpenImage}
-              isSaved={savedPostIds.has(post.id)}
+              isSaved={Boolean(post.isSaved)}
+              isSaving={savingPostIds.has(post.id)}
               onToggleSavePost={handleToggleSavePost}
               onHidePost={feedType === "saved" ? undefined : handleHidePost}
               isFollowingPage={

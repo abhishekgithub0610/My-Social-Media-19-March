@@ -6,6 +6,7 @@ import Footer from "@/shared/components/layout/Footer";
 import logo from "@/assets/images/tenor-old.gif";
 import { DEFAULT_PAGE_TITLE } from "@/shared/constants/appConstants";
 import "bootstrap/dist/css/bootstrap.min.css";
+import "react-toastify/ReactToastify.css";
 import "@/assets/scss/style.scss";
 import AppProvidersWrapper from "@/shared/components/wrappers/AppProvidersWrapper";
 import GLightboxProvider from "@/providers/GLightboxProvider";

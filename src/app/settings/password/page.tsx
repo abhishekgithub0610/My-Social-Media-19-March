@@ -6,7 +6,7 @@ import TextFormInput from "@/shared/components/ui/TextFormInput";
 import PasswordStrengthMeter from "@/shared/components/ui/PasswordStrengthMeter";
 import { yupResolver } from "@hookform/resolvers/yup";
 import { useForm, useWatch, Controller } from "react-hook-form";
-import { toast } from "react-toastify";
+import { toast } from "react-toastify/unstyled";
 import Link from "next/link";
 import { useState } from "react";
 import {

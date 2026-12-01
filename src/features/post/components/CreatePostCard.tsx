@@ -20,7 +20,7 @@ import {
   BsX,
 } from "react-icons/bs";
 import useToggle from "@/shared/hooks/useToggle";
-import { toast } from "react-toastify";
+import { toast } from "react-toastify/unstyled";
 import avatar3 from "@/assets/images/avatar/03.jpg";
 import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import { SocialPostType } from "@/types/data";

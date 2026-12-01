@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import { Button, Card, CardBody, CardHeader, CardTitle } from "react-bootstrap";
 import { BsCheckLg } from "react-icons/bs";
 import { FaPlus } from "react-icons/fa";
-import { toast } from "react-toastify";
+import { toast } from "react-toastify/unstyled";
 
 const Followers = () => {
   const [pages, setPages] = useState<PageType[]>([]);
