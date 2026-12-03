@@ -6,3 +6,23 @@ export type ProfilePanelLink = {
   image?: string | StaticImageData;
   icon?: "thinking" | "slambook";
 };
+
+export type AboutDetails = {
+  location: string | null;
+  relationshipStatus: string | null;
+  education: string | null;
+};
+
+export type ExperienceInput = {
+  company: string;
+  role: string;
+  startDate: string;
+  endDate: string | null;
+};
+
+export type ProfileExperience = ExperienceInput & { id: string };
+
+export type ProfileAboutData = {
+  details: AboutDetails;
+  experience: ProfileExperience[];
+};

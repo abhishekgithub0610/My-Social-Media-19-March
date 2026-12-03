@@ -1,6 +1,6 @@
 "use client";
+import ProfileExperienceCard from "@/features/profile/components/ProfileExperienceCard";
 import ProfilePhotos from "@/features/profile/components/ProfilePhotos";
-import { PageContext } from "@/context/PageContext";
 import type { ChildrenType } from "@/types/component";
 import clsx from "clsx";
 import Image from "next/image";
@@ -23,23 +23,13 @@ import {
 import {
   BsBookmark,
   BsBriefcase,
-  BsCalendar2Plus,
-  BsChatLeftText,
-  BsFileEarmarkPdf,
   BsGear,
   BsGraphUp,
-  BsGeoAlt,
   BsLock,
-  BsPatchCheckFill,
   BsPencilFill,
-  BsPersonX,
   BsThreeDots,
 } from "react-icons/bs";
-import { FaPlus } from "react-icons/fa6";
 import { PROFILE_MENU_ITEMS } from "@/assets/data/menu-items";
-import { getAllUsers } from "@/helpers/data";
-import { experienceData } from "@/experiencedata";
-import avatar7 from "@/assets/images/avatar/07.jpg";
 import background5 from "@/assets/images/bg/05.jpg";
 import UserAboutCard from "@/features/profile/components/UserAboutCard";
 import { useProfile } from "@/features/profile/hooks/useProfile";
@@ -48,6 +38,7 @@ import { useAuthStore } from "@/features/account/store/authStore";
 const UserProfileLayout = ({ children }: ChildrenType) => {
   const pathName = usePathname();
   const router = useRouter();
+  const isAboutPage = pathName === "/profile/user/about";
   const { user: currentuser, isHydrated } = useAuthStore();
   const { data: user, isError } = useProfile(currentuser?.id);
 
@@ -185,28 +176,33 @@ const UserProfileLayout = ({ children }: ChildrenType) => {
                 </CardBody>
                 <CardFooter className="card-footer mt-3 pt-2 pb-0">
                   <ul className="nav nav-bottom-line align-items-center justify-content-center justify-content-md-start mb-0 border-0">
-                    {PROFILE_MENU_ITEMS.map((item, idx) => (
-                      <li className="nav-item" key={idx}>
-                        {" "}
-                        <Link
-                          className={clsx("nav-link", {
-                            active: item.key === "profile-posts"
-                              ? pathName === "/profile/user"
-                              : item.url && pathName.startsWith(item.url),
-                          })}
-                          href={item.key === "profile-posts" ? "/profile/user" : item.url ?? ""}
-                        >
-                          {" "}
-                          {item.label}{" "}
-                          {item.badge && (
-                            <span className="badge bg-success bg-opacity-10 text-success small">
-                              {" "}
-                              {item.badge.text}
-                            </span>
-                          )}{" "}
-                        </Link>{" "}
-                      </li>
-                    ))}
+                    {PROFILE_MENU_ITEMS.map((item) => {
+                      let href = item.url;
+                      if (item.key === "profile-posts") href = "/profile/user";
+                      if (item.key === "profile-about") href = "/profile/user/about";
+
+                      const active = pathName === href || (
+                        item.key !== "profile-posts" &&
+                        Boolean(href && pathName.startsWith(href + "/"))
+                      );
+
+                      return (
+                        <li className="nav-item" key={item.key}>
+                          <Link
+                            className={clsx("nav-link", { active })}
+                            href={href ?? ""}
+                            aria-current={active ? "page" : undefined}
+                          >
+                            {item.label}{" "}
+                            {item.badge && (
+                              <span className="badge bg-success bg-opacity-10 text-success small">
+                                {item.badge.text}
+                              </span>
+                            )}
+                          </Link>
+                        </li>
+                      );
+                    })}
                   </ul>
                 </CardFooter>
               </Card>
@@ -217,6 +213,11 @@ const UserProfileLayout = ({ children }: ChildrenType) => {
                 <Col md={6} lg={12}>
                   <UserAboutCard user={user} />
                 </Col>
+                {isAboutPage && user.isOwner && (
+                  <Col md={6} lg={12}>
+                    <ProfileExperienceCard />
+                  </Col>
+                )}
                 <Col md={6} lg={12}>
                   <ProfilePhotos key={user.id} kind="user" id={user.id} picture={user.profilePicture} isOwner={user.isOwner} />
                 </Col>
