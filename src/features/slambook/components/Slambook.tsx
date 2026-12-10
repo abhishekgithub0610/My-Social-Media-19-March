@@ -432,7 +432,7 @@ function Notebook({ actorId, initialSection }: { actorId: string; initialSection
             {privacy.data.blocked.map((person) => <li key={person.id} className="d-flex gap-3 align-items-center my-2">
               <span>{person.name}</span>
               <Button size="sm" variant="outline-secondary" disabled={change.isPending} onClick={() => commit(
-                { type: "unblock", userId: person.id }, `Unblocked ${person.name} for Slambook.`, section, panel,
+                { type: "unblock", userId: person.id }, `Unblocked ${person.name}.`, section, panel,
               )}>Unblock</Button>
             </li>)}
           </ul> : <p className="mb-0">No blocked people.</p>}

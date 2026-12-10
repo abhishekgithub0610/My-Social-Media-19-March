@@ -2,6 +2,7 @@
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useState } from "react";
+import ChatConnectionProvider from "@/features/chat/signalr/ChatConnectionProvider";
 
 export default function QueryProvider({
   children,
@@ -10,5 +11,9 @@ export default function QueryProvider({
 }) {
   const [client] = useState(() => new QueryClient());
 
-  return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+  return (
+    <QueryClientProvider client={client}>
+      <ChatConnectionProvider>{children}</ChatConnectionProvider>
+    </QueryClientProvider>
+  );
 }

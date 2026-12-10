@@ -19,14 +19,12 @@ export type DialogControlType = {
 export type LayoutOffcanvasStatesType = {
   showMobileMenu: boolean;
   showStartOffcanvas: boolean;
-  showMessagingOffcanvas: boolean;
 };
 
 export type LayoutType = LayoutState & {
   updateTheme: (theme: LayoutState["theme"]) => void;
   mobileMenu: DialogControlType;
   startOffcanvas: DialogControlType;
-  messagingOffcanvas: DialogControlType;
   closeAllOffcanvas: () => void;
 };
 

@@ -37,7 +37,11 @@ export function useNotebook(actorId: string, invitationId: string | undefined, p
   });
   const change = useMutation({
     mutationFn: notebookService.change,
-    onSuccess: () => client.invalidateQueries({ queryKey: scope }),
+    onSuccess: (_result, action) => Promise.all([
+      client.invalidateQueries({ queryKey: scope }),
+      ...(action.type === "block" || action.type === "unblock"
+        ? [client.invalidateQueries({ queryKey: ["messaging", actorId] })] : []),
+    ]),
     onError: (_error, action) => {
       if (action.type === "save" && action.book.version) {
         return client.invalidateQueries({ queryKey: [...scope, "books"] });

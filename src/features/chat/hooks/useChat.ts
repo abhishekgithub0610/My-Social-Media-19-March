@@ -1,3 +1,125 @@
-export function useChat(){
-  return { messages: [] as any[] };
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useAuthStore } from "@/features/account/store/authStore";
+import { isAxiosError } from "axios";
+import { blockChatPerson, canMessagePerson, deleteChatMessage, deleteChatMessages, findChatPeople, getChat, listChats, markChatRead, reportChatMessage, sendChatMessage, getUnreadChatCount, setChatMute } from "../services/chatApi";
+import { refreshChatQueries, useChatConnectionStatus } from "../signalr/ChatConnectionProvider";
+import type { ChatConversation, ChatFilter } from "../types/chat";
+
+export function useChat(personId: string | null, search: string, composing: boolean, filter: ChatFilter) {
+  const userId = useAuthStore((state) => state.user?.id);
+  const queryClient = useQueryClient();
+  const status = useChatConnectionStatus();
+  const listKey = ["messaging", userId, "conversations"];
+  const chatKey = ["messaging", userId, "conversation", personId];
+
+  const refreshInterval = status === "connected" ? 30000 : 5000;
+  const chats = useInfiniteQuery({
+    queryKey: [...listKey, composing ? "" : search, filter],
+    queryFn: ({ pageParam, signal }) => listChats(pageParam, composing ? "" : search, filter, signal),
+    initialPageParam: 1,
+    getNextPageParam: (page) => page.nextPage ?? undefined,
+    enabled: !!userId,
+    refetchInterval: refreshInterval,
+  });
+  const chatList = Array.from(new Map(
+    chats.data?.pages.flatMap((page) => page.items.map((chat) => [chat.person.id, chat] as const)),
+  ).values()).filter((chat) => filter === "all" || (filter === "unread" ? chat.unreadCount > 0 : (chat.waitingCount ?? 0) > 0));
+  const conversation = useQuery({
+    queryKey: chatKey,
+    queryFn: ({ signal }) => getChat(personId!, signal),
+    enabled: !!userId && !!personId,
+    refetchInterval: refreshInterval,
+    retry: (failureCount, error) => {
+      const status = (error as { response?: { status?: number } }).response?.status;
+      return status !== 404 && failureCount < 2;
+    },
+  });
+  const people = useQuery({
+    queryKey: ["messaging", userId, "people", search],
+    queryFn: ({ signal }) => findChatPeople(search, signal),
+    enabled: !!userId && composing && search.length > 0,
+    retry: false,
+  });
+  const send = useMutation({
+    mutationFn: ({ recipientId, text, requestId }: { recipientId: string; text: string; requestId: string }) =>
+      sendChatMessage(recipientId, text, requestId),
+    onSuccess: (message, { recipientId }) => {
+      queryClient.setQueryData<ChatConversation>(["messaging", userId, "conversation", recipientId], (chat) => {
+        if (!chat || chat.messages.some((entry) => entry.position === message.position)) return chat;
+        return { ...chat, messages: [...chat.messages, message].sort((a, b) => a.position - b.position) };
+      });
+    },
+    onSettled: (_message, _error, { recipientId }) => {
+      void refreshChatQueries(queryClient, listKey);
+      void refreshChatQueries(queryClient, ["messaging", userId, "conversation", recipientId]);
+    },
+  });
+  const markRead = useMutation({
+    mutationFn: ({ recipientId, positions }: { recipientId: string; positions: number[] }) =>
+      markChatRead(recipientId, positions),
+    retry: (failureCount, error) =>
+      failureCount < 2 && isAxiosError(error) && (!error.response || error.response.status >= 500),
+    onSuccess: (_result, { recipientId }) => {
+      void refreshChatQueries(queryClient, ["messaging", userId, "unread-count"]);
+      void refreshChatQueries(queryClient, listKey);
+      void refreshChatQueries(queryClient, ["messaging", userId, "conversation", recipientId]);
+    },
+  });
+
+  const mute = useMutation({
+    mutationFn: ({ recipientId, muted }: { recipientId: string; muted: boolean }) => setChatMute(recipientId, muted),
+    onSuccess: (_response, { recipientId, muted }) => {
+      const key = ["messaging", userId, "conversation", recipientId];
+      queryClient.setQueryData<ChatConversation>(key, (chat) => chat && { ...chat, isMuted: muted });
+      void refreshChatQueries(queryClient, key);
+      void refreshChatQueries(queryClient, listKey);
+      void refreshChatQueries(queryClient, ["messaging", userId, "unread-count"]);
+    },
+  });
+
+  const messageAction = useMutation({
+    mutationFn: async (action: ChatMessageAction) => {
+      if (action.kind === "delete") await deleteChatMessage(action.personId, action.position);
+      else if (action.kind === "make-room") await deleteChatMessages(action.personId, action.positions);
+      else if (action.kind === "block") await blockChatPerson(action.personId);
+      else await reportChatMessage(action.personId, action.position, action.reason, action.description);
+    },
+    onSuccess: (_result, action) => {
+      if (action.kind === "report") return;
+      if (action.kind === "delete") {
+        queryClient.setQueryData<ChatConversation>(["messaging", userId, "conversation", action.personId], (chat) =>
+          chat && !chat.waitingCount ? { ...chat, messages: chat.messages.filter((message) => message.position !== action.position) } : chat);
+      }
+      void refreshChatQueries(queryClient, ["messaging", userId]);
+    },
+  });
+
+  return { chats, chatList, conversation, people, send, markRead: markRead.mutate, mute, messageAction, status };
+}
+
+export type ChatMessageAction =
+  | { kind: "delete"; personId: string; position: number }
+  | { kind: "make-room"; personId: string; positions: number[] }
+  | { kind: "block"; personId: string }
+  | { kind: "report"; personId: string; position: number; reason: number; description: string };
+
+export function useCanMessagePerson(personId: string) {
+  const userId = useAuthStore((state) => state.user?.id);
+  return useQuery({
+    queryKey: ["messaging", userId, "availability", personId],
+    queryFn: ({ signal }) => canMessagePerson(personId, signal),
+    enabled: !!userId && !!personId && userId !== personId,
+    retry: false,
+  }).data === true;
+}
+
+export function useUnreadChatCount() {
+  const userId = useAuthStore((state) => state.user?.id);
+  const status = useChatConnectionStatus();
+  return useQuery({
+    queryKey: ["messaging", userId, "unread-count"],
+    queryFn: ({ signal }) => getUnreadChatCount(signal),
+    enabled: !!userId,
+    refetchInterval: status === "connected" ? 30000 : 5000,
+  }).data ?? 0;
 }

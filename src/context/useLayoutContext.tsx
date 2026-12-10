@@ -1,5 +1,4 @@
-import { createContext, use, useEffect, useMemo, useState } from "react";
-import { usePathname } from "next/navigation";
+import { createContext, use, useState } from "react";
 import type { ChildrenType } from "@/types/component";
 import { toggleDocumentAttribute } from "@/utils/layout";
 import type {
@@ -54,7 +53,6 @@ const LayoutProvider = ({ children }: ChildrenType) => {
   const [offcanvasStates, setOffcanvasStates] =
     useState<LayoutOffcanvasStatesType>({
       showMobileMenu: false,
-      showMessagingOffcanvas: false,
       showStartOffcanvas: false,
     });
 
@@ -68,13 +66,6 @@ const LayoutProvider = ({ children }: ChildrenType) => {
       localStorage.setItem(storageThemeKey, newTheme);
       updateSettings({ ...settings, theme: newTheme });
     }
-  };
-
-  const toggleMessagingOffcanvas: DialogControlType["toggle"] = () => {
-    setOffcanvasStates((prev) => ({
-      ...prev,
-      showMessagingOffcanvas: !prev.showMessagingOffcanvas,
-    }));
   };
 
   const toggleMobileMenu: DialogControlType["toggle"] = () => {
@@ -93,7 +84,6 @@ const LayoutProvider = ({ children }: ChildrenType) => {
     setOffcanvasStates((prev) => {
       if (
         !prev.showMobileMenu &&
-        !prev.showMessagingOffcanvas &&
         !prev.showStartOffcanvas
       ) {
         return prev;
@@ -101,16 +91,10 @@ const LayoutProvider = ({ children }: ChildrenType) => {
 
       return {
         showMobileMenu: false,
-        showMessagingOffcanvas: false,
         showStartOffcanvas: false,
       };
     });
   };
-  const messagingOffcanvas: LayoutType["messagingOffcanvas"] = {
-    open: offcanvasStates.showMessagingOffcanvas,
-    toggle: toggleMessagingOffcanvas,
-  };
-
   const mobileMenu: LayoutType["mobileMenu"] = {
     open: offcanvasStates.showMobileMenu,
     toggle: toggleMobileMenu,
@@ -125,7 +109,6 @@ const LayoutProvider = ({ children }: ChildrenType) => {
       value={{
         ...settings,
         updateTheme,
-        messagingOffcanvas,
         mobileMenu,
         startOffcanvas,
         closeAllOffcanvas, // ✅ NEW: exposed helper

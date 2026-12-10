@@ -128,6 +128,11 @@ export const settingPanelLinksData: ProfilePanelLink[] = [
     name: "Manage interests",
     link: "/settings/interests",
   },
+  {
+    image: shieldImg,
+    name: "Manage blocked users",
+    link: "/settings/blocked-users",
+  },
 ];
 
 export const coursePanelLinksData: ProfilePanelLink[] = [

@@ -16,6 +16,7 @@ import { useEffect } from "react";
 import { getUserById } from "@/features/users/services/userApi";
 import { changePassword } from "@/features/users/services/userApi";
 import { useAuthStore } from "@/features/account/store/authStore";
+import ChatPrivacySettings from "@/features/chat/components/ChatPrivacySettings";
 import {
   Button,
   Card,
@@ -415,6 +416,7 @@ const AccountSettings = () => {
           </form>
         </CardBody>
       </Card>
+      <ChatPrivacySettings />
       <ChangePassword />
     </>
   );
