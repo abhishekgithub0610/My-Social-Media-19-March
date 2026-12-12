@@ -1,6 +1,7 @@
 "use client";
 
 import clsx from "clsx";
+import { useAuthStore } from "@/features/account/store/authStore";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Card, CardBody } from "react-bootstrap";
@@ -26,6 +27,10 @@ const dashboardLinks = [
 
 const DashboardSidebar = () => {
   const pathname = usePathname();
+  const isAdmin = useAuthStore((state) => state.user?.role === "Admin");
+  const links = isAdmin
+    ? [...dashboardLinks, { label: "Search performance", href: "/dashboard/search-performance", icon: BsActivity }]
+    : dashboardLinks;
 
   return (
     <Card className="w-100">
@@ -39,7 +44,7 @@ const DashboardSidebar = () => {
         </div>
         <nav aria-label="Dashboard navigation">
           <ul className="nav nav-tabs nav-pills nav-pills-soft flex-column fw-bold gap-2 border-0">
-            {dashboardLinks.map(({ label, href, icon: Icon }) => (
+            {links.map(({ label, href, icon: Icon }) => (
               <li className="nav-item" key={href}>
                 <Link
                   href={href}

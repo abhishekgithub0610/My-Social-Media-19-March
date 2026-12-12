@@ -1,4 +1,4 @@
-import { PagedResult, PostFeedDto, SavedPostsPage } from "@/features/post/types/post";
+import type { PagedResult, PostDetailResult, PostFeedDto, SavedPostsPage } from "@/features/post/types/post";
 import { baseClient } from "@/shared/api/baseClient";
 import type { ApiResponse } from "@/shared/types/api";
 export enum ReportReason {
@@ -193,3 +193,10 @@ export const reportComment = async (
 
   return response.data;
 };
+
+export async function getPostDetail(id: string, signal: AbortSignal) {
+  const { data } = await baseClient.get<ApiResponse<PostDetailResult>>(
+    `/posts/${encodeURIComponent(id)}`, { signal },
+  );
+  return data.result;
+}

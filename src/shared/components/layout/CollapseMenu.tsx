@@ -1,7 +1,7 @@
 "use client";
 
 import { Collapse } from "react-bootstrap";
-import { BsSearch } from "react-icons/bs";
+import NavbarSearch from "@/features/search/NavbarSearch";
 
 type Props = {
   open: boolean;
@@ -15,20 +15,7 @@ const CollapseMenu = ({ open, isSearch }: Props) => {
         {isSearch && (
           <div className="nav mt-3 mt-lg-0 flex-nowrap align-items-center px-4 px-lg-0">
             <div className="nav-item w-100">
-              <form className="rounded position-relative">
-                <input
-                  className="form-control ps-5 bg-light"
-                  type="search"
-                  placeholder="Search..."
-                  aria-label="Search"
-                />
-                <button
-                  className="btn bg-transparent px-2 py-0 position-absolute top-50 start-0 translate-middle-y"
-                  type="submit"
-                >
-                  <BsSearch className="fs-5" />
-                </button>
-              </form>
+              <NavbarSearch mobileOpen={open} />
             </div>
           </div>
         )}

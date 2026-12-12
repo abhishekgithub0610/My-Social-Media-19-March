@@ -47,3 +47,21 @@ export interface PagedResult<T> {
 export interface SavedPostsPage extends PagedResult<PostFeedDto> {
   nextCursor: string | null;
 }
+
+export interface PostDetailComment {
+  id: string;
+  comment: string;
+  socialUser: Pick<FeedUserDto, "name">;
+  children: PostDetailComment[];
+}
+
+export interface PostDetailResult {
+  post: {
+    id: string;
+    content: string | null;
+    author: string;
+    createdAt: string;
+    media: MediaDto[];
+  };
+  comments: PostDetailComment[];
+}
