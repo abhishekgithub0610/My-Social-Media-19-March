@@ -33,6 +33,21 @@ export const profilePanelLinksData1: FeedProfilePanelLink[] = [
     link: "/buddies",
   },
   {
+    icon: "messages",
+    name: "Messages",
+    link: "/messages",
+  },
+  {
+    icon: "notifications",
+    name: "Notifications",
+    link: "/notifications",
+  },
+  {
+    icon: "saved",
+    name: "Saved Posts",
+    link: "/profile/user/saved",
+  },
+  {
     icon: "thinking",
     name: "Thinking IDE",
     link: "/thinking-ide",

@@ -15,5 +15,13 @@ export function usePanelProfile(id?: string) {
   const root = process.env.NEXT_PUBLIC_API_URL?.replace(/\/?api\/?$/i, "").replace(/\/$/, "") ?? "";
   const path = profile?.profilePicture;
   const picture = path && !path.endsWith("/") ? root + "/" + path.replace(/^\//, "") : null;
-  return { profile, subtitle, picture, username, isPending };
+  const missing = profile ? [
+    !profile.fullName?.trim() && "name",
+    !picture && "profile photo",
+    !profile.bio?.trim() && "bio",
+  ].filter(Boolean) : [];
+  const completion = missing.length
+    ? { percent: Math.round((3 - missing.length) * 100 / 3), next: missing[0] }
+    : null;
+  return { completion, profile, subtitle, picture, username, isPending };
 }

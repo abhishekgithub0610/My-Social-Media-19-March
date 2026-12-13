@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { Dropdown } from "react-bootstrap";
-import { BsArrowDown, BsArrowLeft, BsBell, BsBellSlash, BsCheck2All, BsPencilSquare, BsSearch, BsThreeDots, BsTrash } from "react-icons/bs";
+import { BsArrowDown, BsArrowLeft, BsBell, BsBellSlash, BsChatDots, BsCheck2All, BsPencilSquare, BsSearch, BsThreeDots, BsTrash } from "react-icons/bs";
 import { useAuthStore } from "@/features/account/store/authStore";
 import { useChat } from "../hooks/useChat";
 import { useVisibleReadReceipts } from "../hooks/useVisibleReadReceipts";
@@ -35,11 +35,32 @@ export default function ChatWindow() {
   const personId = requestedPerson && requestedPerson.length <= 450 ? requestedPerson : null;
   const composing = !personId && params.get("compose") === "1";
   const searchInput = useRef<HTMLInputElement>(null);
+  const initializedFor = useRef<string | null>(null);
   const messageList = useRef<HTMLDivElement>(null);
   const previousHistory = useRef<{ personId: string | null; list: HTMLDivElement; lastPosition: number } | null>(null);
   const atBottom = useRef(true);
   const { chats, chatList, conversation, people, send, markRead, mute, messageAction, status,
     filter: chatFilter, setFilter: setChatFilter, hasWaiting } = useChat(personId, debouncedSearch, composing);
+  const latestPerson = chatList[0]?.person.id;
+  const browsingAll = !composing && !search.trim() && !debouncedSearch && chatFilter === "all";
+  const emptyInbox = browsingAll && chats.isSuccess && !latestPerson && !personId;
+
+  useEffect(() => {
+    if (!hydrated || !userId || initializedFor.current === userId) return;
+    // Respect direct links, composing, and returning to the list on mobile.
+    if (personId || !browsingAll) {
+      initializedFor.current = userId;
+      return;
+    }
+    if (!chats.data || chats.isFetching) return;
+    initializedFor.current = userId;
+    if (latestPerson) {
+      const url = new URL(window.location.href);
+      url.searchParams.set("person", latestPerson);
+      window.history.replaceState(null, "", url);
+    }
+  }, [hydrated, userId, personId, browsingAll, chats.data, chats.isFetching, latestPerson]);
+
   const unavailable = isAxiosError(conversation.error) && conversation.error.response?.status === 404;
   const messages = unavailable ? undefined : conversation.data?.messages;
   const person = unavailable ? undefined : conversation.data?.person;
@@ -122,6 +143,11 @@ export default function ChatWindow() {
 
   const searchPending = search.trim() !== debouncedSearch || people.isFetching;
 
+  function toggleCompose() {
+    showChatView({ compose: !composing });
+    searchInput.current?.focus();
+  }
+
   return (
     <div className={`container ${styles.page}`}>
       {notice && <p className="alert alert-success py-2" role="status">{notice}</p>}
@@ -149,10 +175,7 @@ export default function ChatWindow() {
             </h1>
             <button type="button" className="btn btn-primary-soft icon-md rounded-circle p-0"
               aria-label={composing ? "Back to active chats" : "New chat"}
-              onClick={() => {
-                showChatView({ compose: !composing });
-                searchInput.current?.focus();
-              }}>
+              onClick={toggleCompose}>
               {composing ? <BsArrowLeft /> : <BsPencilSquare />}
             </button>
           </div>
@@ -197,6 +220,11 @@ export default function ChatWindow() {
                     </span>
                   </button>
                 )) : <p className="small text-body-secondary">{chatFilter === "waiting" ? "No chats with waiting messages match this view." : chatFilter === "unread" ? "No unread chats match this view." : filterText ? "No matching chats." : "Start a new chat to send a message."}</p>}
+            {emptyInbox && (
+              <button type="button" className="btn btn-primary d-lg-none" onClick={toggleCompose}>
+                Start a chat
+              </button>
+            )}
             {!composing && chats.hasNextPage && (
               <button type="button" className="btn btn-link px-0" disabled={chats.isFetchingNextPage}
                 onClick={() => void chats.fetchNextPage()}>
@@ -329,13 +357,26 @@ export default function ChatWindow() {
                   }} />
               )}
             </>
+          ) : emptyInbox || composing ? (
+            <div className="m-auto text-center p-4">
+              <span className="d-inline-flex rounded-circle bg-primary-subtle text-primary p-3 mb-3">
+                <BsChatDots size={36} aria-hidden="true" />
+              </span>
+              <h2 className="h5">{composing ? "Start a conversation" : "No conversations yet"}</h2>
+              <p className="text-body-secondary">
+                {composing ? "Search for someone by name or username to send a message." : "Your conversations will appear here once you send or receive a message."}
+              </p>
+              {!composing && <button type="button" className="btn btn-primary" onClick={toggleCompose}>
+                Start a chat
+              </button>}
+            </div>
           ) : (
             <div className="p-4">
               {personId && <button type="button" className="btn btn-light d-lg-none mb-3"
                 onClick={() => showChatView()}><BsArrowLeft /> Back to chats</button>}
               {unavailable ? <p role="alert">This conversation is unavailable.</p> : personId && conversation.isError
                 ? <p role="alert">Could not load this chat. <button className="btn btn-link p-0" onClick={() => void conversation.refetch()}>Try again</button></p>
-                : <p className="text-body-secondary mb-0" role="status">{personId ? "Loading conversation…" : "Select a chat or start a new one."}</p>}
+                : <p className="text-body-secondary mb-0" role="status">{personId || chats.isPending ? "Loading conversation…" : "Select a chat or start a new one."}</p>}
             </div>
           )}
         </section>

@@ -21,7 +21,7 @@ const EditPage = () => {
   if (!page) return <div>Loading...</div>;
 
   return (
-    <Col md={8} lg={6} className="vstack gap-4">
+    <Col xs={12} className="vstack gap-4">
       <CreatePageForm initialData={page} isEdit />
     </Col>
   );

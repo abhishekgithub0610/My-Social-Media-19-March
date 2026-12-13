@@ -10,6 +10,23 @@ import {
   markNotificationAsRead,
 } from "@/features/notification/services/notificationApi";
 
+export function useNotificationCounts() {
+  const viewerId = useAuthStore((state) => state.isHydrated ? state.user?.id : undefined);
+  const { data: unreadCountResponse } = useQuery({
+    queryKey: ["notification-unread-count", viewerId],
+    enabled: Boolean(viewerId),
+
+    queryFn: getUnreadNotificationCount,
+
+    staleTime: 60 * 1000,
+    refetchOnWindowFocus: "always",
+    refetchInterval: 30_000,
+    retry: 1,
+  });
+
+  return unreadCountResponse?.result ?? { count: 0 };
+}
+
 export function useNotification(standalone: boolean) {
   const queryClient = useQueryClient();
   const viewerId = useAuthStore((state) => state.isHydrated ? state.user?.id : undefined);
@@ -32,19 +49,7 @@ export function useNotification(standalone: boolean) {
 
   const notifications = notificationResponse?.result ?? [];
 
-  const { data: unreadCountResponse } = useQuery({
-    queryKey: ["notification-unread-count", viewerId],
-    enabled: Boolean(viewerId),
-
-    queryFn: getUnreadNotificationCount,
-
-    staleTime: 60 * 1000,
-    refetchOnWindowFocus: "always",
-    refetchInterval: 30_000,
-    retry: 1,
-  });
-
-  const unreadCount = unreadCountResponse?.result?.count ?? 0;
+  const { count: unreadCount } = useNotificationCounts();
 
   const refreshNotifications = async () => {
     await Promise.all([

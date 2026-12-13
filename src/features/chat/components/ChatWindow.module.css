@@ -1,5 +1,4 @@
 .page {
-  padding-top: 5.75rem;
   padding-bottom: 1.5rem;
 }
 
@@ -10,7 +9,7 @@
 .sidebar,
 .conversation {
   min-width: 0;
-  height: max(28rem, calc(100dvh - 7.25rem));
+  height: max(28rem, calc(100dvh - 9rem));
 }
 
 .history,
@@ -32,13 +31,18 @@
   --bs-btn-active-bg: var(--bs-primary-bg-subtle);
 }
 
-.chatRow[aria-current="true"] {
-  background-color: var(--bs-primary-bg-subtle);
-}
-
 .unreadRow,
 .chatRow.unreadRow:global(.btn) {
   background-color: #cff4fc;
+}
+
+.chatRow:global(.btn)[aria-current="true"] {
+  background-color: var(--bs-primary-bg-subtle);
+  box-shadow: inset 3px 0 var(--bs-primary);
+}
+
+.chatRow[aria-current="true"] .unreadText {
+  color: inherit;
 }
 
 .unreadText {

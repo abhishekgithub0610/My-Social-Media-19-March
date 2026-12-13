@@ -57,4 +57,5 @@ export interface NotificationDto {
 
 export interface UnreadNotificationCountDto {
   count: number;
+  unreadFriendRequests?: number;
 }

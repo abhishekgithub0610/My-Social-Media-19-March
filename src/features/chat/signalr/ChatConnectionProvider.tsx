@@ -36,6 +36,13 @@ export default function ChatConnectionProvider({ children }: { children: ReactNo
     const updateStatus = (status: ConnectionStatus) => {
       if (!stopped) setConnectionState({ userId, status });
     };
+    const refreshNotifications = () => {
+      if (stopped) return;
+      void refreshChatQueries(queryClient, ["notification-unread-count", userId]);
+      void refreshChatQueries(queryClient, ["notifications", userId]);
+    };
+    connection.on("NotificationsChanged", refreshNotifications);
+    connection.onreconnected(refreshNotifications);
     const markConnected = () => {
       updateStatus("connected");
       if (!stopped) void refreshChatQueries(queryClient, ["messaging", userId]);

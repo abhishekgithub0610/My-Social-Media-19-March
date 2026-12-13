@@ -8,7 +8,6 @@ import CreatePostCard from "@/features/post/components/CreatePostCard";
 import { SocialPostType } from "@/types/data";
 import { useState } from "react";
 import FeedTabs from "@/features/post/components/FeedTabs";
-import styles from "./feed.module.css";
 
 const Home = () => {
   const [posts, setPosts] = useState<SocialPostType[]>([]);
@@ -17,7 +16,7 @@ const Home = () => {
 
   return (
     <>
-      <section aria-label="Feed" className={`vstack gap-4 ${styles.stream}`}>
+      <section aria-label="Feed" className="vstack gap-4">
         {/* <Stories /> */}
         <FeedTabs selectedTab={selectedTab} setSelectedTab={setSelectedTab} />
         {selectedTab === "friends" && (
@@ -36,7 +35,7 @@ const Home = () => {
         />{" "}
       </section>
 
-      <aside aria-label="Suggestions and blogs" className={styles.suggestions}>
+      <aside aria-label="Suggestions and blogs">
         <Row className="g-4">
           <Col sm={6} lg={12}>
             <Followers />

@@ -2,7 +2,9 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { BsArrowRight, BsCollection, BsGear, BsHouseDoor, BsPeople, BsCheck2, BsCopy, BsJournalBookmark, BsLightbulb, BsZoomIn } from "react-icons/bs";
+import { useUnreadChatCount } from "@/features/chat/hooks/useChat";
+import { useNotificationCounts } from "@/features/notification/hooks/useNotification";
+import { BsBell, BsBookmark, BsChatDots, BsX, BsArrowRight, BsCollection, BsGear, BsHouseDoor, BsPeople, BsCheck2, BsCopy, BsJournalBookmark, BsLightbulb, BsZoomIn } from "react-icons/bs";
 import { usePathname } from "next/navigation";
 import { Card, CardBody, CardFooter } from "react-bootstrap";
 import {
@@ -15,7 +17,7 @@ import avatar7 from "@/assets/images/avatar/07.jpg";
 import { useSavedProfileCover } from "@/features/profile/hooks/useProfileCover";
 import { profileCoverSrc } from "./profileCoverStyle";
 import { useAuthStore } from "@/features/account/store/authStore";
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { Modal } from "react-bootstrap";
 import { usePanelProfile } from "@/features/profile/hooks/usePanelProfile";
 import { useBuddies } from "@/features/buddies/hooks/useBuddies";
@@ -29,6 +31,9 @@ type ProfilePanelProps = {
 };
 
 const icons = {
+  messages: BsChatDots,
+  notifications: BsBell,
+  saved: BsBookmark,
   feed: BsHouseDoor,
   buddies: BsPeople,
   thinking: BsLightbulb,
@@ -95,22 +100,74 @@ function Username({ name }: { name: string }) {
   );
 }
 
+function ActivityBadge({ count, label }: { count: number; label: string }) {
+  if (!(count > 0)) return null;
+  return (
+    <span className={styles.badge}>
+      <span aria-hidden="true">{count > 99 ? "99+" : count}</span>
+      <span className="visually-hidden">{count} {label}</span>
+    </span>
+  );
+}
+
+function subscribeToDismissal(listener: () => void) {
+  window.addEventListener("storage", listener);
+  window.addEventListener("profile-completion-dismissed", listener);
+  return () => {
+    window.removeEventListener("storage", listener);
+    window.removeEventListener("profile-completion-dismissed", listener);
+  };
+}
+
+function Completion({ id, percent, next, onNavigate }: {
+  id: string; percent: number; next: string; onNavigate?: () => void;
+}) {
+  const key = "profile-completion-dismissed:" + id;
+  const [dismissed, setDismissed] = useState(false);
+  const visible = useSyncExternalStore(subscribeToDismissal, () => {
+    try { return !localStorage.getItem(key); }
+    catch { return true; }
+  }, () => false);
+  if (!visible || dismissed) return null;
+  return (
+    <div className={styles.completion}>
+      <button type="button" aria-label="Dismiss profile completion" onClick={() => {
+        setDismissed(true);
+        try { localStorage.setItem(key, "1"); } catch { /* Storage is optional. */ }
+        window.dispatchEvent(new Event("profile-completion-dismissed"));
+      }}><BsX size={20} /></button>
+      <strong>Profile {percent}% complete</strong>
+      <progress aria-label="Profile completion" max={100} value={percent} />
+      <Link href="/settings/account" onNavigate={onNavigate}>Add your {next}</Link>
+    </div>
+  );
+}
+
 const ProfilePanel = ({ links, onNavigate }: ProfilePanelProps) => {
   const pathname = usePathname();
   const activeLink = links.find(({ link }) => link && (pathname === link || pathname.startsWith(link + "/")));
   const { user } = useAuthStore();
-  const { profile, subtitle, picture, username, isPending } = usePanelProfile(user?.id);
+  const { completion, profile, subtitle, picture, username, isPending } = usePanelProfile(user?.id);
   const { data: cover, isPending: loadingCover } = useSavedProfileCover(user?.id);
-  const avatar = picture || avatar7.src;
+  const messages = useUnreadChatCount();
+  const notifications = useNotificationCounts();
+  const [failedPicture, setFailedPicture] = useState<string>();
+  const [failedCover, setFailedCover] = useState<string>();
+  const avatar = picture && failedPicture !== picture ? picture : avatar7.src;
+  const originalCover = profileCoverSrc(cover);
+  const fallbackCover = originalCover === failedCover;
+  const coverSrc = fallbackCover ? profileCoverSrc() : originalCover;
   const [list, setList] = useState<"Followers" | "Following" | null>(null);
   const {
     data: userStats,
     isPending: isStatsPending,
     isError: isStatsError,
+    refetch: retryStats,
+    isFetching: fetchingStats,
   } = useUserStats(user?.id);
   const displayStat = (count: number | null | undefined) =>
     isStatsPending ? <span className={styles.placeholder} /> :
-      count == null ? (isStatsError ? "—" : 0) : compact.format(count);
+      count == null ? "—" : compact.format(count);
   const { openImage } = useImageViewer();
   const stats = [
     ["Posts", userStats?.postCount],
@@ -120,12 +177,12 @@ const ProfilePanel = ({ links, onNavigate }: ProfilePanelProps) => {
 
   return (
     <>
-      <Card className="overflow-hidden h-100" style={{ borderRadius: 14, boxShadow: "0 4px 18px #1528460a" }}>
+      <Card className={`overflow-hidden h-100 ${styles.panel}`} style={{ borderRadius: 14, boxShadow: "0 4px 18px #1528460a" }}>
         <button type="button" className={styles.cover} aria-label="View cover photo"
           disabled={loadingCover} title="View cover photo"
-          onClick={() => openImage({ id: "profile-cover", src: profileCoverSrc(cover), alt: "Profile cover" })}>
-          {!loadingCover && <Image src={profileCoverSrc(cover)} alt="" fill unoptimized
-            style={{ objectFit: "cover", objectPosition: cover ? `${cover.x}% ${cover.y}%` : "center" }}
+          onClick={() => openImage({ id: "profile-cover", src: coverSrc, alt: "Profile cover" })}>
+          {!loadingCover && <Image src={coverSrc} onError={() => setFailedCover(originalCover)} alt="" fill unoptimized
+            style={{ objectFit: "cover", objectPosition: cover && !fallbackCover ? `${cover.x}% ${cover.y}%` : "center" }}
             onLoad={event => { event.currentTarget.dataset.loaded = "true"; }} />}
         </button>
         <CardBody className="pt-0">
@@ -133,7 +190,7 @@ const ProfilePanel = ({ links, onNavigate }: ProfilePanelProps) => {
             <button type="button" disabled={isPending} className={styles.avatar}
               aria-label="View profile photo" title="View profile photo"
               onClick={() => openImage({ id: "profile-avatar", src: avatar, alt: "Profile avatar" })}>
-              {!isPending && <Image src={avatar} alt="" width={90} height={90} unoptimized className="w-100 h-100 object-fit-cover" />}
+              {!isPending && <Image src={avatar} onError={() => setFailedPicture(avatar)} alt="" width={90} height={90} unoptimized className="w-100 h-100 object-fit-cover" />}
               {!isPending && <span className={styles.zoom}><BsZoomIn aria-hidden="true" /></span>}
             </button>
             {isPending ? (
@@ -167,6 +224,14 @@ const ProfilePanel = ({ links, onNavigate }: ProfilePanelProps) => {
               })}
             </div>
           </div>
+          {isStatsError && (
+            <div role="status" className="small text-center">
+              {userStats ? "Stats may be outdated." : "Stats unavailable."}{" "}
+              <button className="btn btn-link btn-sm" disabled={fetchingStats} onClick={() => void retryStats()}>Retry</button>
+            </div>
+          )}
+          {completion && user?.id && <Completion key={user.id} id={user.id} percent={completion.percent}
+            next={String(completion.next)} onNavigate={onNavigate} />}
           {list && <ConnectionList list={list} close={() => setList(null)} />}
           <hr className={styles.divider} />
 
@@ -181,6 +246,9 @@ const ProfilePanel = ({ links, onNavigate }: ProfilePanelProps) => {
                 >
                   <PanelIcon item={item} />
                   <span>{item.name}</span>
+                  {item.icon === "messages" && <ActivityBadge count={messages} label="unread conversations" />}
+                  {item.icon === "notifications" && <ActivityBadge count={notifications.count} label="unread notifications" />}
+                  {item.icon === "buddies" && <ActivityBadge count={notifications.unreadFriendRequests ?? 0} label="unread friend requests" />}
                 </Link>
               </li>
             ))}

@@ -6,7 +6,7 @@ export const metadata: Metadata = {
 };
 const Buddies = () => {
   return (
-    <Col md={10} lg={8} className="vstack gap-4">
+    <Col xs={12} className="vstack gap-4">
       {/* 📄 SERVER COMPONENT */}
       <BuddyList />
     </Col>

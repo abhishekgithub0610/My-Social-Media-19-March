@@ -15,6 +15,7 @@ import "react-phone-input-2/lib/bootstrap.css";
 import { useEffect } from "react";
 import { getUserById } from "@/features/users/services/userApi";
 import { changePassword } from "@/features/users/services/userApi";
+import { useQueryClient } from "@tanstack/react-query";
 import { useAuthStore } from "@/features/account/store/authStore";
 import ChatPrivacySettings from "@/features/chat/components/ChatPrivacySettings";
 import {
@@ -167,6 +168,7 @@ const AccountSettings = () => {
     });
   const { user } = useAuthStore();
   const userId = user?.id;
+  const queryClient = useQueryClient();
   const [loading, setLoading] = useState(true);
   const [profileImage, setProfileImage] = useState<string | null>(null);
   const [profileFile, setProfileFile] = useState<File | null>(null);
@@ -195,6 +197,7 @@ const AccountSettings = () => {
       }
 
       await updateUserProfile(formData);
+      void queryClient.invalidateQueries({ queryKey: ["users", userId, "panel"] });
 
       toast.success("Profile updated successfully 🚀");
     } catch (error) {

@@ -1,0 +1,30 @@
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 42.5rem);
+  justify-content: center;
+  align-items: start;
+  gap: 1.5rem;
+  padding-inline: clamp(1rem, 2vw, 2rem);
+}
+
+.layout > * {
+  min-width: 0;
+}
+
+@media (min-width: 992px) {
+  .layout {
+    /* Keep equal sidebars and a centered feed even on ultrawide displays. */
+    max-width: 116.5rem;
+    margin-inline: auto;
+    column-gap: clamp(1.25rem, 5vw - 2rem, 4rem);
+    grid-template-columns: minmax(14rem, 1fr) minmax(0, 2.075fr) minmax(14rem, 1fr);
+  }
+
+  .content {
+    grid-column: 2 / -1;
+  }
+
+  .profile {
+    align-self: stretch;
+  }
+}
