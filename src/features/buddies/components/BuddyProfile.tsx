@@ -8,6 +8,7 @@ import FollowBuddyButton from "@/shared/components/ui/FollowBuddyButton";
 import ProfileMessageLink from "@/features/chat/components/ProfileMessageLink";
 import { useBuddy } from "../hooks/useBuddies";
 import BuddyAvatar from "./BuddyAvatar";
+import ProfileLists from "@/shared/components/layout/ProfileLists";
 
 export default function BuddyProfile({ id }: { id: string }) {
   useAuthRedirect();
@@ -45,6 +46,7 @@ export default function BuddyProfile({ id }: { id: string }) {
                 )}
             </div>
             {buddy.aboutBuddy && <p className="mb-0">{buddy.aboutBuddy}</p>}
+            {!buddy.isOwner && <ProfileLists key={buddy.id} owner={buddy.id} />}
           </>
         )}
       </CardBody>

@@ -132,7 +132,9 @@ export function useUnreadChatCount() {
   const status = useChatConnectionStatus();
   return useQuery({
     queryKey: ["messaging", userId, "unread-count"],
-    queryFn: ({ signal }) => getUnreadChatCount(signal),
+    // Keep the shared badge request alive while the navbar remounts between routes.
+    queryFn: () => getUnreadChatCount(),
+    staleTime: 5_000,
     enabled: !!userId,
     refetchInterval: status === "connected" ? 30000 : 5000,
   }).data ?? 0;

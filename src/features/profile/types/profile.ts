@@ -4,7 +4,7 @@ export type ProfilePanelLink = {
   name: string;
   link: string;
   image?: string | StaticImageData;
-  icon?: "thinking" | "slambook";
+  icon?: "feed" | "buddies" | "thinking" | "slambook" | "pages" | "settings";
 };
 
 export type AboutDetails = {

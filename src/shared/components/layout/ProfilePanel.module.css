@@ -1,0 +1,190 @@
+.cover, .avatar {
+  display: block;
+  padding: 0;
+  border: 0;
+  background-color: var(--bs-secondary-bg, #e6ebf1);
+  cursor: zoom-in;
+}
+.cover {
+  position: relative;
+  width: 100%;
+  height: 100px;
+  flex-shrink: 0;
+}
+.viewProfile {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 46px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--bs-primary);
+}
+.viewProfile:is(:hover, :focus-visible) {
+  background-color: rgba(var(--bs-primary-rgb), .06);
+}
+.cover::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(transparent 45%, rgb(12 24 44 / 24%));
+}
+.copy {
+  display: inline-grid;
+  place-items: center;
+  border: 0;
+  padding: 0;
+  border-radius: 50%;
+}
+.copy {
+  vertical-align: middle;
+  margin-left: 3px;
+  width: 26px;
+  height: 26px;
+  background: transparent;
+  color: inherit;
+}
+.copy:is(:hover,:focus-visible) {
+  color: var(--bs-primary);
+  background: var(--bs-body-bg);
+}
+.zoom {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: #121e364d;
+  color: white;
+  font-size: 20px;
+  opacity: 0;
+}
+.avatar:is(:hover,:focus-visible) .zoom { opacity: 1; }
+.navigation {
+  flex-wrap: nowrap;
+  align-items: stretch;
+  gap: 4px;
+}
+.navigation > li {
+  width: 100%;
+}
+.navigation > li > a {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 46px;
+  gap: 12px;
+  padding: 8px 14px;
+  color: var(--bs-body-color);
+  border-radius: 8px;
+}
+.navigation svg {
+  flex-shrink: 0;
+  color: inherit;
+}
+.navigation > li > a:is(:hover, :focus-visible) {
+  color: var(--bs-primary);
+  background-color: rgba(var(--bs-primary-rgb), .06);
+}
+.navigation > li > a[aria-current] {
+  color: var(--bs-primary);
+  background-color: rgba(var(--bs-primary-rgb), .11);
+}
+@media (min-width: 992px) {
+  nav.sticky { position: sticky; top: 80px; }
+}
+.cover:focus-visible { outline-offset: -4px; }
+.avatar {
+  position: relative;
+  width: 90px;
+  height: 90px;
+  margin: -45px auto 8px;
+  overflow: hidden;
+  border-radius: 50%;
+  border: 3px solid white;
+  box-shadow: 0 3px 10px #15284624;
+}
+.avatar:enabled:hover, .cover:enabled:hover { filter: brightness(1.08); }
+.bio {
+  margin-top: 10px;
+  font-size: 15px;
+  line-height: 22px;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+.bio > div { overflow: hidden; }
+.loading {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  padding: 4px;
+}
+.placeholder {
+  display: inline-block;
+  width: 50%;
+  height: .8em;
+  background: var(--bs-secondary-bg, #e6ebf1);
+  border-radius: 6px;
+}
+.loading .placeholder:last-child { width: 34%; }
+.divider {
+  margin: 10px 0 12px;
+  border-color: var(--bs-border-color);
+  opacity: .75;
+}
+.stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: 10px -10px 0;
+}
+.stats > * {
+  position: relative;
+  background: transparent;
+  border: 0;
+  padding: 6px 0;
+  color: inherit;
+  font-size: 13px;
+  border-radius: 8px;
+}
+.stats strong {
+  display: block;
+  font-size: 17px;
+  color: var(--bs-heading-color, inherit);
+}
+.stats > * + *::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 27%;
+  height: 46%;
+  opacity: .75;
+  border-left: 1px solid var(--bs-border-color);
+}
+.stats > *:is(:hover, :focus-visible),
+.stats > *:is(:hover, :focus-visible) strong {
+  color: var(--bs-primary);
+}
+.stats > *:is(:hover, :focus-visible) {
+  background: rgba(var(--bs-primary-rgb), .08);
+}
+@keyframes revealCover {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .cover img[data-loaded] { animation: revealCover .3s ease-out; }
+  .viewProfile svg { transition: transform .16s ease; }
+  .viewProfile:is(:hover, :focus-visible) svg { transform: translateX(3px); }
+  .avatar img { transition: transform .18s ease; }
+  .avatar:is(:hover,:focus-visible) img { transform: scale(1.06); }
+  .zoom { transition: opacity .18s ease; }
+  .navigation a { transition: background-color .16s ease, color .16s ease; }
+  .bio > div { transition: max-height .2s ease; }
+  .avatar, .cover { transition: filter .16s ease; }
+  .stats > *, .stats strong { transition: color .16s ease, background-color .16s ease; }
+  .placeholder, .cover:disabled, .avatar:disabled { animation: pulse 1s ease-in-out infinite alternate; }
+}
+@keyframes pulse {
+  to { opacity: .55; }
+}

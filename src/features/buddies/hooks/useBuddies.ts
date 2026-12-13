@@ -1,3 +1,4 @@
+import { queryKeys } from "@/config/queryKeys";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuthStore } from "@/features/account/store/authStore";
 import { getBuddies, getBuddyById, setBuddyFollow } from "../services/buddyApi";
@@ -9,7 +10,7 @@ function useBuddyViewer() {
   return { userId, enabled: hydrated && Boolean(userId) };
 }
 
-export function useBuddies(tab: "following" | "suggestions") {
+export function useBuddies(tab: "followers" | "following" | "suggestions") {
   const { userId, enabled } = useBuddyViewer();
   return useQuery({
     queryKey: ["buddies", userId, "list", tab],
@@ -39,6 +40,7 @@ export function useBuddyFollow(id: string) {
       await Promise.all([
         client.invalidateQueries({ queryKey: ["buddies", userId] }),
         client.invalidateQueries({ queryKey: ["notifications"] }),
+        client.invalidateQueries({ queryKey: queryKeys.userStats(userId ?? "") }),
       ]);
     },
   });

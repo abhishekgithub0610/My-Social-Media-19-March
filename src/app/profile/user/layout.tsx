@@ -30,7 +30,7 @@ import {
   BsThreeDots,
 } from "react-icons/bs";
 import { PROFILE_MENU_ITEMS } from "@/assets/data/menu-items";
-import background5 from "@/assets/images/bg/05.jpg";
+import ProfileCover from "@/shared/components/layout/ProfileCover";
 import UserAboutCard from "@/features/profile/components/UserAboutCard";
 import { useProfile } from "@/features/profile/hooks/useProfile";
 import { useAuthStore } from "@/features/account/store/authStore";
@@ -65,15 +65,7 @@ const UserProfileLayout = ({ children }: ChildrenType) => {
           <Row className="g-4">
             <Col lg={8} className="d-flex flex-column gap-4">
               <Card>
-                <div
-                  className="h-200px rounded-top"
-                  style={{
-                    backgroundImage: `url(${background5.src})`,
-                    backgroundPosition: "center",
-                    backgroundSize: "cover",
-                    backgroundRepeat: "no-repeat",
-                  }}
-                />
+                <ProfileCover key={user.id} owner={user.isOwner && user.id === currentuser?.id} id={user.id} />
                 <CardBody className="py-0">
                   <div className="d-sm-flex align-items-start text-center text-sm-start w-100">
                     <div>

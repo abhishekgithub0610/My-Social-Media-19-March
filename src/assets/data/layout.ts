@@ -19,16 +19,16 @@ import handshakeImg from "@/assets/images/icon/handshake-outline-filled.svg";
 import chatAltImg from "@/assets/images/icon/chat-alt-outline-filled.svg";
 import trashImg from "@/assets/images/icon/trash-var-outline-filled.svg";
 import placement from "@/assets/images/placement.png";
-import pages from "@/assets/images/icon/pages.svg";
+
 
 export const profilePanelLinksData1: FeedProfilePanelLink[] = [
   {
-    image: homeImg,
+    icon: "feed",
     name: "Feed",
     link: "/feed",
   },
   {
-    image: personImg,
+    icon: "buddies",
     name: "Buddies",
     link: "/buddies",
   },
@@ -43,12 +43,12 @@ export const profilePanelLinksData1: FeedProfilePanelLink[] = [
     link: "/slambook",
   },
   {
-    image: pages,
+    icon: "pages",
     name: "Pages",
     link: "/pages",
   },
   {
-    image: cogImg,
+    icon: "settings",
     name: "Settings",
     link: "/settings/account",
   },
@@ -107,6 +107,11 @@ export const settingPanelLinksData: ProfilePanelLink[] = [
     image: personImg,
     name: "Account",
     link: "/settings/account",
+  },
+  {
+    image: shieldImg,
+    name: "Privacy",
+    link: "/settings/privacy",
   },
   {
     image: shieldImg,

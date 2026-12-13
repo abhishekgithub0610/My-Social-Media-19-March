@@ -9,7 +9,7 @@ function unwrap<T>(data: ApiResponse<T>): T {
   return data.result;
 }
 
-export async function getBuddies(tab: "following" | "suggestions", signal?: AbortSignal) {
+export async function getBuddies(tab: "followers" | "following" | "suggestions", signal?: AbortSignal) {
   const { data } = await baseClient.get<ApiResponse<BuddyType[]>>(`/buddies/${tab}`, { signal });
   return unwrap(data);
 }

@@ -24,6 +24,10 @@
     max-width: 20.5rem;
   }
 
+  .profile {
+    align-self: stretch;
+  }
+
   .suggestions {
     justify-self: end;
   }

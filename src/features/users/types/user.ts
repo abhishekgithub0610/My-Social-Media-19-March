@@ -12,7 +12,7 @@ export type UserProfileType = {
 };
 
 export type UserStatsType = {
-  postCount: number;
-  followerCount: number;
-  followingCount: number;
+  postCount: number | null;
+  followerCount: number | null;
+  followingCount: number | null;
 };

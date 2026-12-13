@@ -10,7 +10,7 @@ import {
 import { useLayoutContext } from "@/context/useLayoutContext";
 import { FaSlidersH } from "react-icons/fa";
 import type { ChildrenType } from "@/types/component";
-import ProfilePanel from "@/shared/components/layout/ProfilePanel";
+import ProfilePanel, { ProfileNav } from "@/shared/components/layout/ProfilePanel";
 import { profilePanelLinksData1 } from "@/assets/data/layout";
 import useViewPort from "@/useViewPort"; // to be confirmed/deleted
 import Navbar from "@/shared/components/layout/Navbar"; // ✅ add Navbar
@@ -43,7 +43,7 @@ const FeedLayout = ({ children }: ChildrenType) => {
                 </button>
               </div>
 
-              <nav className="navbar navbar-expand-lg mx-0">
+              <ProfileNav>
                 {width >= 992 ? (
                   <div className="d-block px-2 px-lg-0">
                     <ProfilePanel links={profilePanelLinksData1} />
@@ -61,12 +61,12 @@ const FeedLayout = ({ children }: ChildrenType) => {
 
                     <OffcanvasBody className="d-block px-2 px-lg-0">
                       <div>
-                        <ProfilePanel links={profilePanelLinksData1} />
+                        <ProfilePanel links={profilePanelLinksData1} onNavigate={startOffcanvas.toggle} />
                       </div>
                     </OffcanvasBody>
                   </Offcanvas>
                 )}
-              </nav>
+              </ProfileNav>
             </Col>
             {children}
           </Row>
