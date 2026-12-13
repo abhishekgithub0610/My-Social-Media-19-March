@@ -9,7 +9,6 @@ import { BsArrowDown, BsArrowLeft, BsBell, BsBellSlash, BsCheck2All, BsPencilSqu
 import { useAuthStore } from "@/features/account/store/authStore";
 import { useChat } from "../hooks/useChat";
 import { useVisibleReadReceipts } from "../hooks/useVisibleReadReceipts";
-import type { ChatFilter } from "../types/chat";
 import ChatAvatar from "./ChatAvatar";
 import ChatActionDialog, { type ChatDialog } from "./ChatActionDialog";
 import ChatListFilter from "./ChatListFilter";
@@ -27,7 +26,6 @@ export default function ChatWindow() {
   const params = useSearchParams();
   const [search, setSearch] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
-  const [chatFilter, setChatFilter] = useState<ChatFilter>("all");
   const [privacyOpen, setPrivacyOpen] = useState(false);
   const [lastAtBottom, setLastAtBottom] = useState<{ personId: string | null; position: number }>();
   const [openingUnread, setOpeningUnread] = useState<{ personId: string | null; position: number }>();
@@ -40,7 +38,8 @@ export default function ChatWindow() {
   const messageList = useRef<HTMLDivElement>(null);
   const previousHistory = useRef<{ personId: string | null; list: HTMLDivElement; lastPosition: number } | null>(null);
   const atBottom = useRef(true);
-  const { chats, chatList, conversation, people, send, markRead, mute, messageAction, status } = useChat(personId, debouncedSearch, composing, composing ? "all" : chatFilter);
+  const { chats, chatList, conversation, people, send, markRead, mute, messageAction, status,
+    filter: chatFilter, setFilter: setChatFilter, hasWaiting } = useChat(personId, debouncedSearch, composing);
   const unavailable = isAxiosError(conversation.error) && conversation.error.response?.status === 404;
   const messages = unavailable ? undefined : conversation.data?.messages;
   const person = unavailable ? undefined : conversation.data?.person;
@@ -165,7 +164,7 @@ export default function ChatWindow() {
                 maxLength={100} value={search} onChange={(event) => setSearch(event.target.value)} />
               <BsSearch className="position-absolute top-50 end-0 translate-middle-y me-3 pe-none" aria-hidden="true" />
             </div>
-            {!composing && <ChatListFilter filter={chatFilter} onChange={setChatFilter} />}
+            {!composing && <ChatListFilter filter={chatFilter} onChange={setChatFilter} hasWaiting={hasWaiting} />}
             {!composing && <MessagingSettingsLinks />}
             {composing ? (
               !filterText ? <p className="small text-body-secondary">Enter a name or username.</p>

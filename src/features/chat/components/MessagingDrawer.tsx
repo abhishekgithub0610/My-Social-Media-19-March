@@ -8,7 +8,6 @@ import { BsBellSlash, BsPencilSquare, BsSearch, BsXLg } from "react-icons/bs";
 import { useAuthStore } from "@/features/account/store/authStore";
 import { useChat } from "../hooks/useChat";
 import ChatAvatar from "./ChatAvatar";
-import type { ChatFilter } from "../types/chat";
 import ChatListFilter from "./ChatListFilter";
 import ChatInboxCounts from "./ChatInboxCounts";
 import MessagingSettingsLinks from "./MessagingSettingsLinks";
@@ -28,8 +27,7 @@ export default function MessagingDrawer({ onClose }: { onClose: () => void }) {
   const pathname = usePathname();
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState("");
-  const [chatFilter, setChatFilter] = useState<ChatFilter>("all");
-  const { chats, chatList: conversations } = useChat(null, filter, false, chatFilter);
+  const { chats, chatList: conversations, filter: chatFilter, setFilter: setChatFilter, hasWaiting } = useChat(null, filter, false);
   const searching = search.trim() !== filter || chats.isPending;
 
   useEffect(() => {
@@ -63,7 +61,7 @@ export default function MessagingDrawer({ onClose }: { onClose: () => void }) {
             onChange={(event) => setSearch(event.target.value)} />
           <BsSearch aria-hidden="true" className="position-absolute top-50 start-0 translate-middle-y ms-3 pe-none" />
         </div>
-        <ChatListFilter filter={chatFilter} onChange={setChatFilter} />
+        <ChatListFilter filter={chatFilter} onChange={setChatFilter} hasWaiting={hasWaiting} />
         <MessagingSettingsLinks onNavigate={onClose} />
         {searching && <p className="small text-body-secondary" role="status">Loading chats…</p>}
         {!searching && chats.isError && conversations.length === 0 && (

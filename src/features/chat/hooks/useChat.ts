@@ -1,11 +1,13 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuthStore } from "@/features/account/store/authStore";
 import { isAxiosError } from "axios";
+import { useState } from "react";
 import { blockChatPerson, canMessagePerson, deleteChatMessage, deleteChatMessages, findChatPeople, getChat, listChats, markChatRead, reportChatMessage, sendChatMessage, getUnreadChatCount, setChatMute } from "../services/chatApi";
 import { refreshChatQueries, useChatConnectionStatus } from "../signalr/ChatConnectionProvider";
 import type { ChatConversation, ChatFilter } from "../types/chat";
 
-export function useChat(personId: string | null, search: string, composing: boolean, filter: ChatFilter) {
+export function useChat(personId: string | null, search: string, composing: boolean) {
+  const [selectedFilter, setFilter] = useState<ChatFilter>("all");
   const userId = useAuthStore((state) => state.user?.id);
   const queryClient = useQueryClient();
   const status = useChatConnectionStatus();
@@ -13,6 +15,17 @@ export function useChat(personId: string | null, search: string, composing: bool
   const chatKey = ["messaging", userId, "conversation", personId];
 
   const refreshInterval = status === "connected" ? 30000 : 5000;
+  const { data: hasWaiting } = useQuery({
+    queryKey: [...listKey, "has-waiting"],
+    queryFn: async ({ signal }) => {
+      const page = await listChats(1, "", "waiting", signal);
+      return page.items.some((chat) => (chat.waitingCount ?? 0) > 0);
+    },
+    enabled: !!userId && !composing,
+    refetchInterval: refreshInterval,
+  });
+  if (selectedFilter === "waiting" && hasWaiting === false) setFilter("all");
+  const filter = composing || (selectedFilter === "waiting" && hasWaiting !== true) ? "all" : selectedFilter;
   const chats = useInfiniteQuery({
     queryKey: [...listKey, composing ? "" : search, filter],
     queryFn: ({ pageParam, signal }) => listChats(pageParam, composing ? "" : search, filter, signal),
@@ -94,7 +107,8 @@ export function useChat(personId: string | null, search: string, composing: bool
     },
   });
 
-  return { chats, chatList, conversation, people, send, markRead: markRead.mutate, mute, messageAction, status };
+  return { chats, chatList, conversation, people, send, markRead: markRead.mutate, mute, messageAction, status,
+    filter, setFilter, hasWaiting: hasWaiting === true };
 }
 
 export type ChatMessageAction =
