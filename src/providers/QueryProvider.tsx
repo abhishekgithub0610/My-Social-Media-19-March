@@ -3,6 +3,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useState } from "react";
 import ChatConnectionProvider from "@/features/chat/signalr/ChatConnectionProvider";
+import PendingChatDeletions from "@/features/chat/components/PendingChatDeletions";
 
 export default function QueryProvider({
   children,
@@ -14,6 +15,7 @@ export default function QueryProvider({
   return (
     <QueryClientProvider client={client}>
       <ChatConnectionProvider>{children}</ChatConnectionProvider>
+      <PendingChatDeletions />
     </QueryClientProvider>
   );
 }

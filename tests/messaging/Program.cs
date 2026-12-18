@@ -2,7 +2,9 @@ using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Text;
 using System.Text.Json;
+using System.Data.Common;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.IdentityModel.Tokens;
 using MySocialMedia.Api.Controllers;
 using MySocialMedia.Api.SignalR;
@@ -29,6 +31,7 @@ builder.Configuration["ApiSettings:Secret"] = secret;
 builder.Services.AddJwtAuthentication(builder.Configuration);
 builder.Services.AddAuthorization();
 builder.Services.AddSignalR();
+builder.Services.AddHostedService<ChatDeletionWorker>();
 builder.Services.AddMessagingRateLimits();
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddMediatR(config => config.RegisterServicesFromAssemblyContaining<ListChatsQuery>());
@@ -37,8 +40,10 @@ builder.Services.AddScoped<IDirectMessagingRepository, DirectMessagingRepository
 builder.Services.AddScoped<ISlambookRepository, SlambookRepository>();
 builder.Services.AddScoped<SendChatValidator>();
 builder.Services.AddControllers().AddApplicationPart(typeof(MessagingController).Assembly);
+var deletionFailure = new DeleteChatFailure();
 builder.Services.AddDbContext<ApplicationDbContext>(options =>
-    options.UseSqlServer($"Server=localhost;Database={database};Integrated Security=true;TrustServerCertificate=true;Connect Timeout=5"));
+    options.UseSqlServer($"Server=localhost;Database={database};Integrated Security=true;TrustServerCertificate=true;Connect Timeout=5")
+        .AddInterceptors(deletionFailure));
 var app = builder.Build();
 app.UseAuthentication();
 app.UseRateLimiter();
@@ -46,6 +51,20 @@ app.UseAuthorization();
 app.MapControllers();
 app.MapHub<MessagingHub>(MessagingHub.Path, options => options.CloseOnAuthenticationExpiration = true);
 app.MapGet("/ready", () => Results.Ok());
+app.MapPost("/api/messaging/fixture/fail-next-deletion", () =>
+{
+    deletionFailure.Arm();
+    return Results.NoContent();
+}).RequireAuthorization(policy => policy.RequireRole(Roles.Admin));
+app.MapPost("/api/messaging/fixture/expire-message/{senderId}/{recipientId}/{position:int}",
+    async (string senderId, string recipientId, int position, ApplicationDbContext fixtureDb, CancellationToken ct) =>
+    {
+        var expiredAt = DateTimeOffset.UtcNow.AddHours(-61);
+        var updated = await fixtureDb.Set<DirectMessage>().Where(message => message.SenderId == senderId
+                && message.RecipientId == recipientId && message.Position == position)
+            .ExecuteUpdateAsync(update => update.SetProperty(message => message.SentAt, expiredAt), ct);
+        return updated == 1 ? Results.NoContent() : Results.NotFound();
+    }).RequireAuthorization(policy => policy.RequireRole(Roles.Admin));
 app.Urls.Add("http://127.0.0.1:47381");
 
 await using var scope = app.Services.CreateAsyncScope();
@@ -91,4 +110,23 @@ finally
     if (File.Exists(tokenPath)) File.Delete(tokenPath);
     if (File.Exists(stopPath)) File.Delete(stopPath);
     await db.Database.EnsureDeletedAsync();
+}
+
+sealed class DeleteChatFailure : DbCommandInterceptor
+{
+    private int armed;
+
+    public void Arm() => Interlocked.Exchange(ref armed, 1);
+
+    public override ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(DbCommand command,
+        CommandEventData eventData, InterceptionResult<int> result, CancellationToken cancellationToken = default)
+    {
+        if (command.Transaction is not null && command.CommandText.Contains("UPDATE", StringComparison.Ordinal)
+            && command.CommandText.Contains("[DirectMessages]", StringComparison.Ordinal)
+            && command.CommandText.Contains("[SenderRemoved] =", StringComparison.Ordinal)
+            && Interlocked.Exchange(ref armed, 0) == 1)
+            throw new InvalidOperationException("Simulated chat deletion failure.");
+
+        return base.NonQueryExecutingAsync(command, eventData, result, cancellationToken);
+    }
 }

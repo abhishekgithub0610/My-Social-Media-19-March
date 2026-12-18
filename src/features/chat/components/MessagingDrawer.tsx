@@ -7,8 +7,10 @@ import { Offcanvas } from "react-bootstrap";
 import { BsBellSlash, BsPencilSquare, BsSearch, BsXLg } from "react-icons/bs";
 import { useAuthStore } from "@/features/account/store/authStore";
 import { useChat } from "../hooks/useChat";
+import { DELETED_MESSAGE_TEXT } from "../types/chat";
 import ChatAvatar from "./ChatAvatar";
 import ChatListFilter from "./ChatListFilter";
+import ChatOptions from "./ChatOptions";
 import ChatInboxCounts from "./ChatInboxCounts";
 import MessagingSettingsLinks from "./MessagingSettingsLinks";
 import styles from "./ChatWindow.module.css";
@@ -39,6 +41,18 @@ export default function MessagingDrawer({ onClose }: { onClose: () => void }) {
     if (pathname === "/messages") {
       event.preventDefault();
       window.history.pushState(null, "", href);
+    }
+    onClose();
+  }
+
+  function handleDeleteScheduled(id: string) {
+    if (window.location.pathname === "/messages") {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get("person") === id) {
+        params.delete("person");
+        const query = params.toString();
+        window.history.replaceState(null, "", query ? `/messages?${query}` : "/messages");
+      }
     }
     onClose();
   }
@@ -75,17 +89,17 @@ export default function MessagingDrawer({ onClose }: { onClose: () => void }) {
             {conversations.map(({ person, latest, unreadCount, isMuted, waitingCount }) => {
               const href = `/messages?${new URLSearchParams({ person: person.id })}`;
               return (
-                <li key={person.id} className="mb-3">
+                <li key={person.id} className="d-flex align-items-center gap-2 mb-3">
                   <Link href={href} onNavigate={(event) => navigate(event, href)}
-                    className={`hstack gap-3 rounded-2 p-2 ${unreadCount > 0 ? styles.unreadRow : "text-reset"}`}>
+                    className={`hstack flex-grow-1 overflow-hidden gap-3 rounded-2 p-2 ${unreadCount > 0 ? styles.unreadRow : "text-reset"}`}>
                     <ChatAvatar person={person} />
                     <span className="flex-grow-1 overflow-hidden">
                       <span className={`d-block text-truncate ${unreadCount > 0 ? styles.unreadText : "fw-semibold"}`}>
                         {person.name}{isMuted && <BsBellSlash className="ms-1" role="img" aria-label="Muted" />}
                       </span>
-                      {latest.text && (
+                      {(latest.text || latest.isDeleted) && (
                         <span className={`d-block small text-truncate ${unreadCount > 0 ? styles.unreadText : "text-body-secondary"}`}>
-                          {latest.senderId === userId && "You: "}{latest.text}
+                          {latest.isDeleted ? DELETED_MESSAGE_TEXT : <>{latest.senderId === userId && "You: "}{latest.text}</>}
                         </span>
                       )}
                       <ChatInboxCounts unreadCount={unreadCount} waitingCount={waitingCount} />
@@ -96,6 +110,8 @@ export default function MessagingDrawer({ onClose }: { onClose: () => void }) {
                       </time>
                     </span>
                   </Link>
+                  <ChatOptions personId={person.id} name={person.name}
+                    onDeleteScheduled={() => handleDeleteScheduled(person.id)} />
                 </li>
               );
             })}

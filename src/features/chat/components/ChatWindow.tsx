@@ -5,13 +5,16 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { Dropdown } from "react-bootstrap";
-import { BsArrowDown, BsArrowLeft, BsBell, BsBellSlash, BsChatDots, BsCheck2All, BsPencilSquare, BsSearch, BsThreeDots, BsTrash } from "react-icons/bs";
+import { BsArrowDown, BsArrowLeft, BsBell, BsBellSlash, BsChatDots, BsCheck2All, BsPencilSquare, BsSearch, BsTrash } from "react-icons/bs";
 import { useAuthStore } from "@/features/account/store/authStore";
 import { useChat } from "../hooks/useChat";
+import { rememberMessageDeletionPreview } from "../hooks/useMessageDeletionPreviews";
 import { useVisibleReadReceipts } from "../hooks/useVisibleReadReceipts";
+import { DELETED_MESSAGE_TEXT } from "../types/chat";
 import ChatAvatar from "./ChatAvatar";
 import ChatActionDialog, { type ChatDialog } from "./ChatActionDialog";
 import ChatListFilter from "./ChatListFilter";
+import ChatOptions from "./ChatOptions";
 import ChatInboxCounts from "./ChatInboxCounts";
 import ChatPrivacySettings from "./ChatPrivacySettings";
 import MessageInput from "./MessageInput";
@@ -19,6 +22,7 @@ import MessagingSettingsLinks from "./MessagingSettingsLinks";
 import styles from "./ChatWindow.module.css";
 
 const timeFormat = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" });
+const DELETE_FOR_EVERYONE_WINDOW_MS = 60 * 60 * 60 * 1000;
 
 export default function ChatWindow() {
   const userId = useAuthStore((state) => state.user?.id);
@@ -41,6 +45,10 @@ export default function ChatWindow() {
   const atBottom = useRef(true);
   const { chats, chatList, conversation, people, send, markRead, mute, messageAction, status,
     filter: chatFilter, setFilter: setChatFilter, hasWaiting } = useChat(personId, debouncedSearch, composing);
+
+  function handleDeleteScheduled(id: string) {
+    if (new URLSearchParams(window.location.search).get("person") === id) showChatView();
+  }
   const latestPerson = chatList[0]?.person.id;
   const browsingAll = !composing && !search.trim() && !debouncedSearch && chatFilter === "all";
   const emptyInbox = browsingAll && chats.isSuccess && !latestPerson && !personId;
@@ -70,13 +78,13 @@ export default function ChatWindow() {
   const unreadMessages = messages?.filter((message) => message.senderId !== userId && !message.isRead);
   const firstUnreadPosition = unreadMessages?.[0]?.position;
   const usedCharacters = messages?.reduce((total, message) => total + message.text.length, 0) ?? 0;
-  const firstMessage = messages?.[0];
+  const firstMessage = messages?.find((message) => !message.isDeleted);
   const waitingCount = conversation.data?.waitingCount ?? 0;
   const openedUnread = openingUnread?.personId === personId ? openingUnread : undefined;
   const dividerPosition = openedUnread?.position ?? firstUnreadPosition;
   const lastPosition = messages?.at(-1)?.position ?? 0;
   const hasNewMessages = lastAtBottom?.personId === personId && messages?.some((message) =>
-    message.senderId !== userId && message.position > lastAtBottom.position);
+    !message.isDeleted && message.senderId !== userId && message.position > lastAtBottom.position);
   const reportRead = useCallback((positions: number[]) => {
     if (personId) markRead({ recipientId: personId, positions });
   }, [markRead, personId]);
@@ -203,22 +211,27 @@ export default function ChatWindow() {
             ) : chats.isPending || search.trim() !== debouncedSearch ? <p role="status">Loading chats…</p>
               : chats.isError && !chats.data ? <button className="btn btn-link px-0" onClick={() => void chats.refetch()}>Retry loading chats</button>
                 : chatList.length ? chatList.map((chat) => (
-                  <button type="button" key={chat.person.id} onClick={() => showChatView({ person: chat.person.id })}
+                  <div key={chat.person.id} className="d-flex align-items-center gap-2 mb-2">
+                  <button type="button" onClick={() => showChatView({ person: chat.person.id })}
                     aria-current={chat.person.id === personId ? "true" : undefined}
-                    className={`btn ${styles.chatRow} ${chat.unreadCount > 0 ? styles.unreadRow : ""} w-100 text-start d-flex align-items-center gap-2 p-2 mb-2`}>
+                    className={`btn ${styles.chatRow} ${chat.unreadCount > 0 ? styles.unreadRow : ""} flex-grow-1 overflow-hidden text-start d-flex align-items-center gap-2 p-2`}>
                     <ChatAvatar person={chat.person} />
                     <span className={styles.preview}>
                       <span className={`d-block text-truncate ${chat.unreadCount > 0 ? styles.unreadText : "fw-semibold"}`}>
                         {chat.person.name}{chat.isMuted && <BsBellSlash className="ms-1" role="img" aria-label="Muted" />}
                       </span>
-                      {chat.latest.text && (
+                      {(chat.latest.text || chat.latest.isDeleted) && (
                         <span className={`d-block text-truncate small ${chat.unreadCount > 0 ? styles.unreadText : ""}`}>
-                          {chat.latest.senderId === userId && "You: "}{chat.latest.text}
+                          {chat.latest.isDeleted ? DELETED_MESSAGE_TEXT
+                            : <>{chat.latest.senderId === userId && "You: "}{chat.latest.text}</>}
                         </span>
                       )}
                       <ChatInboxCounts unreadCount={chat.unreadCount} waitingCount={chat.waitingCount} />
                     </span>
                   </button>
+                  <ChatOptions personId={chat.person.id} name={chat.person.name}
+                    onDeleteScheduled={() => handleDeleteScheduled(chat.person.id)} />
+                  </div>
                 )) : <p className="small text-body-secondary">{chatFilter === "waiting" ? "No chats with waiting messages match this view." : chatFilter === "unread" ? "No unread chats match this view." : filterText ? "No matching chats." : "Start a new chat to send a message."}</p>}
             {emptyInbox && (
               <button type="button" className="btn btn-primary d-lg-none" onClick={toggleCompose}>
@@ -250,13 +263,8 @@ export default function ChatWindow() {
                   {isMuted ? <BsBellSlash className="me-1" aria-hidden="true" /> : <BsBell className="me-1" aria-hidden="true" />}
                   {isMuted ? "Unmute chat" : "Mute chat"}
                 </button>
-                <Dropdown align="end">
-                  <Dropdown.Toggle variant="light" size="sm" aria-label="Chat options"
-                    className={styles.optionsToggle}>
-                    <BsThreeDots aria-hidden="true" />
-                  </Dropdown.Toggle>
-                  <Dropdown.Menu>
-                    <Dropdown.Item as="button" disabled={!messages.some((message) => message.senderId !== userId)}
+                <ChatOptions personId={person.id} name={person.name} onDeleteScheduled={() => handleDeleteScheduled(person.id)}>
+                    <Dropdown.Item as="button" disabled={!messages.some((message) => !message.isDeleted && message.senderId !== userId)}
                       onClick={() => setDialog({ personId: person.id, action: { kind: "report" } })}>
                       Report message
                     </Dropdown.Item>
@@ -264,8 +272,7 @@ export default function ChatWindow() {
                       onClick={() => setDialog({ personId: person.id, action: { kind: "block" } })}>
                       Block user
                     </Dropdown.Item>
-                  </Dropdown.Menu>
-                </Dropdown>
+                </ChatOptions>
               </div>
               {muteInCurrentChat && mute.isError && (
                 <p className="small text-danger px-3 mt-2 mb-0" role="alert">Could not update chat notifications. Try again.</p>
@@ -274,7 +281,7 @@ export default function ChatWindow() {
                 <div className="alert alert-warning mx-3 mt-2 mb-0 py-2 small d-flex flex-wrap align-items-center gap-2">
                   <span role="status">{
                     `${waitingCount} new ${waitingCount === 1 ? "message is" : "messages are"} waiting. Delete older messages from your view to make space.`}</span>
-                  {waitingCount > 0 && messages.length > 0 && (
+                  {firstMessage && (
                     <button type="button" className="btn btn-outline-dark btn-sm ms-auto"
                       onClick={() => setDialog({ personId: person.id, action: { kind: "make-room" } })}>
                       Make room
@@ -293,24 +300,30 @@ export default function ChatWindow() {
                   const own = message.senderId === userId;
                   return (
                     <Fragment key={message.position}>
-                    {message.position === dividerPosition && (
+                    {!message.isDeleted && message.position === dividerPosition && (
                       <p className="text-center text-primary small fw-semibold border-top pt-2 mb-2">New messages</p>
                     )}
                     <div data-message-position={message.position}
                       className={`d-flex gap-2 mb-3 ${own ? "justify-content-end" : ""}`}>
                       <button type="button" className="btn btn-sm btn-light align-self-start"
                         aria-label={`Delete message ${message.position}`}
-                        onClick={() => setDialog({ personId: person.id, action: { kind: "delete", position: message.position } })}>
+                        onClick={() => setDialog({ personId: person.id, action: {
+                          kind: "delete", position: message.position,
+                          deleteForEveryoneUntil: own && !message.isDeleted
+                            ? Date.parse(message.sentAt) + DELETE_FOR_EVERYONE_WINDOW_MS : undefined,
+                        } })}>
                         <BsTrash aria-hidden="true" />
                       </button>
                       {!own && <ChatAvatar person={person} size={36} />}
                       <div className={`d-flex flex-column ${styles.message} ${own ? "align-items-end" : "align-items-start"}`}>
-                        <div className={`p-2 px-3 rounded-2 ${styles.bubble} ${own ? "bg-primary text-white" : "bg-light text-body"}`}>
-                          <span className="visually-hidden">{own ? "You: " : `${person.name}: `}</span>{message.text}
+                        <div className={`p-2 px-3 rounded-2 ${styles.bubble} ${message.isDeleted
+                          ? "bg-light text-body-secondary fst-italic" : own ? "bg-primary text-white" : "bg-light text-body"}`}>
+                          <span className="visually-hidden">{own ? "You: " : `${person.name}: `}</span>
+                          {message.isDeleted ? DELETED_MESSAGE_TEXT : message.text}
                         </div>
                         <time dateTime={message.sentAt} className="small text-body-secondary mt-1">
                           {timeFormat.format(new Date(message.sentAt))}
-                          {own && (message.isWaiting
+                          {own && !message.isDeleted && (message.isWaiting
                             ? <span className="ms-2">Waiting for space</span>
                             : message.isRead && <BsCheck2All className="text-primary ms-1" role="img" aria-label="Read" />)}
                         </time>
@@ -343,17 +356,24 @@ export default function ChatWindow() {
                 send={(text, requestId) => send.mutateAsync({ recipientId: person.id, text, requestId })} />
               {dialog?.personId === person.id && (
                 <ChatActionDialog action={dialog.action} person={person}
-                  messages={messages}
+                  messages={messages.filter((message) => !message.isDeleted)}
                   waitingCount={waitingCount}
                   waitingLengths={conversation.data?.waitingLengths ?? []}
-                  received={messages.filter((message) => message.senderId !== userId)}
+                  received={messages.filter((message) => !message.isDeleted && message.senderId !== userId)}
                   onClose={() => setDialog(undefined)}
                   onSubmit={async (action) => {
-                    await messageAction.mutateAsync(action);
+                    const removed = action.kind === "delete" && !action.forEveryone
+                      ? messages.find((entry) => entry.position === action.position) : undefined;
+                    const deletion = await messageAction.mutateAsync(action);
+                    if (deletion && removed && userId) {
+                      const text = removed.isDeleted ? DELETED_MESSAGE_TEXT : removed.text;
+                      rememberMessageDeletionPreview(userId, deletion, text);
+                    }
                     if (action.kind === "block") showChatView();
                     setNotice(action.kind === "report" ? "Message reported."
                       : action.kind === "block" ? "User blocked."
-                        : action.kind === "make-room" ? "Selected messages removed." : "Message deleted.");
+                        : action.kind === "make-room" ? "Selected messages removed."
+                          : action.forEveryone ? "Message deleted for everyone." : "");
                   }} />
               )}
             </>

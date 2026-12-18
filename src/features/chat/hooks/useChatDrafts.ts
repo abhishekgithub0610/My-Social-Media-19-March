@@ -3,6 +3,7 @@ import { createJSONStorage, persist } from "zustand/middleware";
 
 type Draft = {
   text: string;
+  revision?: string;
   requestId?: string;
   sending?: boolean;
   error?: string;
@@ -18,7 +19,7 @@ export const useChatDrafts = create<{
 }>()(persist((set) => ({
   drafts: {},
   setDraft: (key, draft) => set(({ drafts }) => {
-    if (draft.text) return { drafts: { ...drafts, [key]: draft } };
+    if (draft.text) return { drafts: { ...drafts, [key]: { ...draft, revision: crypto.randomUUID() } } };
     const remaining = { ...drafts };
     delete remaining[key];
     return { drafts: remaining };
@@ -30,7 +31,7 @@ export const useChatDrafts = create<{
     drafts: Object.fromEntries(Object.entries(drafts).map(([key, draft]) => [
       key,
       draft.sending
-        ? { text: draft.text, requestId: draft.requestId, retryable: true,
+        ? { text: draft.text, revision: draft.revision, requestId: draft.requestId, retryable: true,
             error: "Send status could not be confirmed." }
         : draft,
     ])),

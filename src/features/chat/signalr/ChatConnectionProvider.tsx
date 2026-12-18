@@ -64,6 +64,7 @@ export default function ChatConnectionProvider({ children }: { children: ReactNo
       if (stopped) return;
       void refreshChatQueries(queryClient, ["messaging", userId, "conversations"]);
       void refreshChatQueries(queryClient, ["messaging", userId, "unread-count"]);
+      void refreshChatQueries(queryClient, ["messaging", userId, "deletions"]);
       void refreshChatQueries(queryClient, ["messaging", userId, "conversation", changedPersonId]);
     });
     connection.onreconnecting(() => updateStatus("reconnecting"));

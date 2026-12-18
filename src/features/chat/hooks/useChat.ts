@@ -2,13 +2,21 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tansta
 import { useAuthStore } from "@/features/account/store/authStore";
 import { isAxiosError } from "axios";
 import { useState } from "react";
-import { blockChatPerson, canMessagePerson, deleteChatMessage, deleteChatMessages, findChatPeople, getChat, listChats, markChatRead, reportChatMessage, sendChatMessage, getUnreadChatCount, setChatMute } from "../services/chatApi";
+import { blockChatPerson, canMessagePerson, deleteChatMessage, deleteChatMessages, findChatPeople, getChat, listChats, markChatRead, reportChatMessage, scheduleMessageDeletion, sendChatMessage, getUnreadChatCount, setChatMute } from "../services/chatApi";
 import { refreshChatQueries, useChatConnectionStatus } from "../signalr/ChatConnectionProvider";
-import type { ChatConversation, ChatFilter } from "../types/chat";
+import type { ChatConversation, ChatDeletion, ChatFilter } from "../types/chat";
+import { chatDeletionsKey, useScheduledChatDeletions } from "./useScheduledChatDeletions";
 
 export function useChat(personId: string | null, search: string, composing: boolean) {
   const [selectedFilter, setFilter] = useState<ChatFilter>("all");
   const userId = useAuthStore((state) => state.user?.id);
+  const { data: deletions } = useScheduledChatDeletions();
+  const deletionCutoffs = new Map<string, number>();
+  for (const entry of deletions ?? []) {
+    if (!entry.isMessage && (entry.status === 0 || entry.status === 1)) {
+      deletionCutoffs.set(entry.personId, Math.max(deletionCutoffs.get(entry.personId) ?? 0, entry.through));
+    }
+  }
   const queryClient = useQueryClient();
   const status = useChatConnectionStatus();
   const listKey = ["messaging", userId, "conversations"];
@@ -36,7 +44,11 @@ export function useChat(personId: string | null, search: string, composing: bool
   });
   const chatList = Array.from(new Map(
     chats.data?.pages.flatMap((page) => page.items.map((chat) => [chat.person.id, chat] as const)),
-  ).values()).filter((chat) => filter === "all" || (filter === "unread" ? chat.unreadCount > 0 : (chat.waitingCount ?? 0) > 0));
+  ).values()).filter((chat) => {
+    const through = deletionCutoffs.get(chat.person.id);
+    return (through === undefined || chat.latest.position > through) &&
+      (filter === "all" || (filter === "unread" ? chat.unreadCount > 0 : (chat.waitingCount ?? 0) > 0));
+  });
   const conversation = useQuery({
     queryKey: chatKey,
     queryFn: ({ signal }) => getChat(personId!, signal),
@@ -92,16 +104,30 @@ export function useChat(personId: string | null, search: string, composing: bool
 
   const messageAction = useMutation({
     mutationFn: async (action: ChatMessageAction) => {
-      if (action.kind === "delete") await deleteChatMessage(action.personId, action.position);
+      if (action.kind === "delete") {
+        if (!action.forEveryone) return scheduleMessageDeletion(action.personId, action.position);
+        await deleteChatMessage(action.personId, action.position, action.forEveryone);
+      }
       else if (action.kind === "make-room") await deleteChatMessages(action.personId, action.positions);
       else if (action.kind === "block") await blockChatPerson(action.personId);
       else await reportChatMessage(action.personId, action.position, action.reason, action.description);
     },
-    onSuccess: (_result, action) => {
+    onSuccess: (deletion, action) => {
       if (action.kind === "report") return;
+      if (deletion) {
+        queryClient.setQueryData<ChatDeletion[]>(chatDeletionsKey(userId), (entries) =>
+          [deletion, ...(entries ?? []).filter((entry) => entry.id !== deletion.id)]);
+      }
       if (action.kind === "delete") {
-        queryClient.setQueryData<ChatConversation>(["messaging", userId, "conversation", action.personId], (chat) =>
-          chat && !chat.waitingCount ? { ...chat, messages: chat.messages.filter((message) => message.position !== action.position) } : chat);
+        queryClient.setQueryData<ChatConversation>(["messaging", userId, "conversation", action.personId], (chat) => {
+          if (!chat || (action.forEveryone && chat.waitingCount)) return chat;
+          const messages = action.forEveryone
+            ? chat.messages.map((message) => message.position === action.position
+              ? { ...message, text: "", isDeleted: true, isRead: true, isWaiting: false }
+              : message)
+            : chat.messages.filter((message) => message.position !== action.position);
+          return { ...chat, messages };
+        });
       }
       void refreshChatQueries(queryClient, ["messaging", userId]);
     },
@@ -112,7 +138,7 @@ export function useChat(personId: string | null, search: string, composing: bool
 }
 
 export type ChatMessageAction =
-  | { kind: "delete"; personId: string; position: number }
+  | { kind: "delete"; personId: string; position: number; forEveryone: boolean }
   | { kind: "make-room"; personId: string; positions: number[] }
   | { kind: "block"; personId: string }
   | { kind: "report"; personId: string; position: number; reason: number; description: string };

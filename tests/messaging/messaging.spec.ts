@@ -242,6 +242,38 @@ test("deletion frees one slot, reports preserve evidence, and blocking stops bot
   expect(history[0]).toMatchObject({ id: reports[0].id, resolvedById: "chat-admin",
     resolvedByName: "Chat Admin", resolvedAt: expect.any(String), resolutionNote: "Reviewed the original message" });
 
+  expect((await request(sender, `${fromSender}/messages/3`, "DELETE")).status).toBe(204);
+  const waitingBeforeDeletion = "Waiting before chat deletion".padEnd(1_110, "x");
+  expect(await (await send(sender, recipient, waitingBeforeDeletion)).json()).toMatchObject({ isWaiting: true });
+  const preview = await (await request(recipient, `${fromRecipient}/deletion-preview`)).json();
+  expect(preview).toMatchObject({ messageCount: 10, waitingCount: 1, through: 13 });
+  const undoable = await (await request(recipient, `${fromRecipient}/deletion`, "POST", { through: preview.through })).json();
+  expect(undoable).toMatchObject({ status: 0, through: 13 });
+  expect((await request(sender, `deletions/${undoable.id}`, "DELETE")).status).toBe(404);
+  expect((await request(recipient, `deletions/${undoable.id}`, "DELETE")).status).toBe(204);
+  expect(await (await request(recipient, fromRecipient)).json()).toMatchObject({ waitingCount: 1 });
+  expect((await request("chat-admin", "fixture/fail-next-deletion", "POST")).status).toBe(204);
+  const scheduled = await (await request(recipient, `${fromRecipient}/deletion`, "POST", { through: preview.through })).json();
+  expect(await (await send(sender, recipient, "Arrived during Undo")).json()).toMatchObject({ position: 14, isWaiting: true });
+  const deletionStatus = async () => ((await (await request(recipient, "deletions")).json()) as { id: string; status: number }[])
+    .find((entry) => entry.id === scheduled.id)?.status;
+  await expect.poll(deletionStatus, { timeout: 20_000 }).toBe(3);
+  expect(await (await request(recipient, fromRecipient)).json()).toMatchObject({ waitingCount: 2 });
+  expect((await request(sender, `deletions/${scheduled.id}/retry`, "POST")).status).toBe(404);
+  expect((await request(recipient, `deletions/${scheduled.id}/retry`, "POST")).status).toBe(204);
+  const cutoffPath = `${fromRecipient}?through=${preview.through}`;
+  await expect.poll(deletionStatus, { timeout: 20_000 }).toBe(1);
+  expect((await request(recipient, `deletions/${scheduled.id}`, "DELETE")).status).toBe(404);
+  const afterDeletion = await (await request(recipient, fromRecipient)).json();
+  expect(afterDeletion.waitingCount).toBe(0);
+  expect(afterDeletion.messages).toEqual([expect.objectContaining({ position: 14, text: "Arrived during Undo" })]);
+  const remainingPeerHistory = await (await request(sender, fromSender)).json();
+  expect(remainingPeerHistory.messages.at(-2)).toMatchObject({ text: waitingBeforeDeletion, isWaiting: false });
+  expect(remainingPeerHistory.messages).toHaveLength(11);
+  expect((await request(recipient, cutoffPath, "DELETE")).status).toBe(204);
+  expect(await (await request(recipient, fromRecipient)).json()).toMatchObject({ messages: afterDeletion.messages });
+  expect((await send(recipient, sender, "New conversation activity")).status).toBe(200);
+
   expect((await request(recipient, `${fromRecipient}/block`, "PUT")).status).toBe(204);
   expect((await send(sender, recipient, "Blocked")).status).toBe(404);
   expect((await send(recipient, sender, "Blocked")).status).toBe(404);
@@ -266,6 +298,7 @@ test("messaging privacy allows followed senders and preserves existing conversat
 
 async function connectBrowser(context: BrowserContext, user: string, webOrigin: string) {
   const liveSockets = new Set<WebSocket>();
+  let conversationChanges = 0;
   let paused = false;
   let loseFirstSendResponse = user === "browser-alice";
 
@@ -331,7 +364,10 @@ async function connectBrowser(context: BrowserContext, user: string, webOrigin: 
     socket.addEventListener("open", () => {
       for (const message of pending) socket.send(typeof message === "string" ? message : new Uint8Array(message));
     });
-    socket.addEventListener("message", ({ data }) => client.send(data));
+    socket.addEventListener("message", ({ data }) => {
+      if (typeof data === "string" && data.includes('"target":"ConversationChanged"')) conversationChanges++;
+      client.send(data);
+    });
     socket.addEventListener("close", () => {
       liveSockets.delete(socket);
       client.close();
@@ -348,6 +384,7 @@ async function connectBrowser(context: BrowserContext, user: string, webOrigin: 
       for (const socket of liveSockets) socket.close(4001);
     },
     reconnect() { paused = false; },
+    get conversationChanges() { return conversationChanges; },
     get connected() { return [...liveSockets].some((socket) => socket.readyState === WebSocket.OPEN); },
   };
 }
@@ -405,7 +442,7 @@ test("browser users receive live messages and unread updates, recover after reco
     await bob.getByRole("button", { name: "Unread", exact: true }).click();
     const bobMessaging = bob.getByRole("button", { name: "Messaging", exact: true });
     await expect(bobMessaging).toHaveAccessibleDescription("1 unread conversation");
-    await expect(bob.getByRole("button", { name: /Alice Browser/ }).getByText("Alice Browser"))
+    await expect(bob.getByRole("button", { name: /^Alice Browser/ }).getByText("Alice Browser"))
       .toHaveCSS("color", "rgb(0, 0, 0)");
     await bob.getByRole("button", { name: "Messaging", exact: true }).click();
     const bobDrawer = bob.getByRole("dialog", { name: "Messaging" });
@@ -491,7 +528,7 @@ test("browser users receive live messages and unread updates, recover after reco
     await expect(bobDrawer.getByText("No unread chats match this view.")).toBeVisible();
     await bobDrawer.getByRole("button", { name: "Close messaging" }).click();
     await bob.getByRole("button", { name: "All", exact: true }).click();
-    await bob.getByRole("button", { name: /Alice Browser/ }).click();
+    await bob.getByRole("button", { name: /^Alice Browser/ }).click();
     await bob.getByRole("button", { name: "Chat options" }).click();
     await bob.getByRole("button", { name: "Report message", exact: true }).click();
     const report = bob.getByRole("dialog", { name: "Report message" });
@@ -500,7 +537,7 @@ test("browser users receive live messages and unread updates, recover after reco
     await expect(bob.getByText("Message reported.")).toBeVisible();
 
     await alice.getByRole("button", { name: "Delete message 10", exact: true }).click();
-    await alice.getByRole("dialog", { name: "Delete message" }).getByRole("button", { name: "Delete message" }).click();
+    await alice.getByRole("dialog", { name: "Delete message" }).getByRole("button", { name: "Delete for me" }).click();
     await expect(alice.getByRole("log")).not.toContainText(tenthMessage);
     await expect(alice.getByText("10,000 of 10,000 characters")).toHaveCount(0);
     await expect(composer).toBeEnabled();
@@ -540,7 +577,7 @@ test("browser users receive live messages and unread updates, recover after reco
     await bobComposer.press("Enter");
     await expect(alice.getByText("1 new message is waiting. Delete older messages from your view to make space.")).toBeVisible();
     await alice.getByRole("button", { name: "Delete message 1", exact: true }).click();
-    await alice.getByRole("dialog", { name: "Delete message" }).getByRole("button", { name: "Delete message" }).click();
+    await alice.getByRole("dialog", { name: "Delete message" }).getByRole("button", { name: "Delete for me" }).click();
     await expect(alice.getByRole("log")).toContainText("A replacement");
     await expect(composer).toBeEnabled();
 
@@ -565,6 +602,389 @@ test("browser users receive live messages and unread updates, recover after reco
       mobile.unrouteAll({ behavior: "ignoreErrors" }),
     ]);
     await Promise.all([desktop.close(), mobile.close()]);
+  }
+});
+
+test("browser deletes individual chats from the header, list and drawer", async ({ browser, baseURL }) => {
+  test.setTimeout(180_000);
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const secondDevice = await browser.newContext();
+  try {
+    for (const peer of ["page-17", "page-18", "page-19"]) {
+      expect((await send(peer, "page-16", "Keep my copy")).status).toBe(200);
+    }
+    const webOrigin = new URL(baseURL!).origin;
+    await connectBrowser(context, "page-16", webOrigin);
+    const secondConnection = await connectBrowser(secondDevice, "page-16", webOrigin);
+    const page = await context.newPage();
+    const otherPage = await secondDevice.newPage();
+    await otherPage.goto(`${webOrigin}/messages`);
+    await expect.poll(() => secondConnection.connected).toBe(true);
+    await page.goto(`${webOrigin}/messages?person=page-17`);
+    const dialog = page.getByRole("dialog", { name: "Delete chat" });
+    const draft = page.getByRole("textbox", { name: "Message" });
+    await draft.fill("Keep this draft after undo");
+
+    await page.getByRole("button", { name: "Chat options", exact: true }).click();
+    await page.getByRole("button", { name: "Delete chat", exact: true }).click();
+    await expect(dialog.getByText("Remove 1 message from your chat with Page Fixture 17?")).toBeVisible();
+    await expect(dialog.getByText("Your unsent draft will also be cleared.")).toBeVisible();
+    await dialog.getByRole("button", { name: "Cancel" }).click();
+    await expect(page.getByRole("log")).toContainText("Keep my copy");
+    await page.getByRole("button", { name: "Chat options", exact: true }).click();
+    await page.getByRole("button", { name: "Delete chat", exact: true }).click();
+    await dialog.getByRole("button", { name: "Delete chat", exact: true }).click();
+    await expect(page.getByRole("log")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /^Page Fixture 17/ })).toHaveCount(0);
+    await otherPage.getByRole("button", { name: "Undo", exact: true }).click();
+    await page.getByRole("button", { name: /^Page Fixture 17/ }).click();
+    await expect(draft).toHaveValue("Keep this draft after undo");
+    await page.getByRole("button", { name: "Chat options", exact: true }).click();
+    await page.getByRole("button", { name: "Delete chat", exact: true }).click();
+    await dialog.getByRole("button", { name: "Delete chat", exact: true }).click();
+    const [confirmed] = await Promise.all([
+      page.waitForResponse((response) => response.request().method() === "POST"
+        && /\/api\/messaging\/deletions\/[^/]+\/confirm$/.test(new URL(response.url()).pathname)),
+      page.getByRole("button", { name: "Delete now", exact: true }).click(),
+    ]);
+    expect(confirmed.status()).toBe(204);
+    await expect.poll(async () => (await (await request("page-16", "conversations/page-17")).json()).messages.length, { timeout: 20_000 }).toBe(0);
+    await expect(page.getByRole("button", { name: "Undo", exact: true })).toHaveCount(0);
+    await page.goto(`${webOrigin}/messages?person=page-17`);
+    await expect(draft).toHaveValue("");
+
+    await page.getByRole("button", { name: "More options for Page Fixture 18" }).click();
+    await page.getByRole("button", { name: "Delete chat", exact: true }).click();
+    await dialog.getByRole("button", { name: "Delete chat", exact: true }).click();
+    await expect(page.getByRole("button", { name: /^Page Fixture 18/ })).toHaveCount(0);
+
+    await page.getByRole("button", { name: "Messaging", exact: true }).click();
+    const drawer = page.getByRole("dialog", { name: "Messaging" });
+    await drawer.getByRole("button", { name: "More options for Page Fixture 19" }).click();
+    await drawer.getByRole("button", { name: "Delete chat", exact: true }).click();
+    await dialog.getByRole("button", { name: "Delete chat", exact: true }).click();
+    await expect(drawer).toBeHidden();
+    await expect(page.getByRole("button", { name: /^Page Fixture 19/ })).toHaveCount(0);
+    await Promise.all([page.close(), otherPage.close()]);
+    await expect.poll(async () => (await (await request("page-16", "conversations/page-19")).json()).messages.length, { timeout: 20_000 }).toBe(0);
+    expect(await (await request("page-17", "conversations/page-16")).json())
+      .toMatchObject({ messages: [expect.objectContaining({ text: "Keep my copy" })] });
+  } finally {
+    await Promise.all([context.unrouteAll({ behavior: "ignoreErrors" }), secondDevice.unrouteAll({ behavior: "ignoreErrors" })]);
+    await Promise.all([context.close(), secondDevice.close()]);
+  }
+});
+
+test("message deletion scope and 60-hour window are enforced", async () => {
+  const sender = "page-00";
+  const recipient = "page-20";
+  const senderHistory = `conversations/${recipient}`;
+  const recipientHistory = `conversations/${sender}`;
+  const sent = await send(sender, recipient, "Remove this for everyone");
+  expect(sent.status).toBe(200);
+  const { position } = await sent.json();
+  expect((await request(recipient, `${recipientHistory}/messages/${position}?forEveryone=true`, "DELETE")).status).toBe(404);
+  expect((await request(sender, `${senderHistory}/messages/${position}?forEveryone=true`, "DELETE")).status).toBe(204);
+  for (const [user, path] of [[sender, senderHistory], [recipient, recipientHistory]]) {
+    expect(await (await request(user, path)).json()).toMatchObject({
+      messages: [expect.objectContaining({ position, text: "", isDeleted: true, isRead: true })],
+      waitingCount: 0,
+    });
+  }
+  expect((await request(recipient, `${recipientHistory}/messages/${position}`, "DELETE")).status).toBe(204);
+  expect(await (await request(recipient, recipientHistory)).json()).toMatchObject({ messages: [] });
+
+  const fullLength = "x".repeat(10_000);
+  const expired = await send(sender, recipient, fullLength);
+  expect(expired.status).toBe(200);
+  const old = await expired.json();
+  expect((await request("chat-admin", `fixture/expire-message/${sender}/${recipient}/${old.position}`, "POST")).status).toBe(204);
+  expect((await request(sender, `${senderHistory}/messages/${old.position}?forEveryone=true`, "DELETE")).status).toBe(404);
+  expect((await request(sender, `${senderHistory}/messages/${old.position}?forEveryone=false`, "DELETE")).status).toBe(204);
+  expect(await (await request(sender, senderHistory)).json()).toMatchObject({
+    messages: [expect.objectContaining({ position, text: "", isDeleted: true })],
+  });
+  expect(await (await request(recipient, recipientHistory)).json())
+    .toMatchObject({ messages: [expect.objectContaining({ text: fullLength, isWaiting: false })] });
+
+  const waiting = await send(sender, recipient, "Queued text to delete");
+  expect(waiting.status).toBe(200);
+  const queued = await waiting.json();
+  expect(queued.isWaiting).toBe(true);
+  expect((await request(sender, `${senderHistory}/messages/${queued.position}?forEveryone=true`, "DELETE")).status).toBe(204);
+  expect(await (await request(recipient, recipientHistory)).json()).toMatchObject({
+    messages: [expect.objectContaining({ text: fullLength }),
+      expect.objectContaining({ position: queued.position, text: "", isDeleted: true, isRead: true })],
+    waitingCount: 0,
+  });
+});
+
+test("Delete now closes whole-chat Undo and preserves newer messages", async () => {
+  const owner = "page-11";
+  const peer = "page-14";
+  const conversation = `conversations/${peer}`;
+  const original = await send(peer, owner, "Before Delete now");
+  expect(original.status).toBe(200);
+  const { position: through } = await original.json();
+  const scheduled = await request(owner, `${conversation}/deletion`, "POST", { through });
+  expect(scheduled.status).toBe(200);
+  const deletion = await scheduled.json();
+  const path = `deletions/${deletion.id}`;
+  expect((await request(peer, `${path}/confirm`, "POST")).status).toBe(404);
+  expect((await send(peer, owner, "After the original cutoff")).status).toBe(200);
+  expect((await request(owner, `${path}/confirm`, "POST")).status).toBe(204);
+  expect((await request(owner, path, "DELETE")).status).toBe(404);
+  const readDeletion = async () => {
+    const entries = await (await request(owner, "deletions")).json();
+    return entries.find((entry: { id: string }) => entry.id === deletion.id);
+  };
+  await expect.poll(readDeletion, { timeout: 20_000 }).toMatchObject({ status: 1, through });
+  expect(Date.parse((await readDeletion()).deadline)).toBeLessThan(Date.parse(deletion.deadline));
+  expect((await request(owner, `${path}/confirm`, "POST")).status).toBe(204);
+  expect(await (await request(owner, conversation)).json()).toMatchObject({
+    messages: [expect.objectContaining({ text: "After the original cutoff" })],
+  });
+  expect(await (await request(peer, `conversations/${owner}`)).json()).toMatchObject({
+    messages: [expect.objectContaining({ text: "Before Delete now" }),
+      expect.objectContaining({ text: "After the original cutoff" })],
+  });
+});
+
+test("individual message deletion can be undone before waiting messages are promoted", async () => {
+  const sender = "page-10";
+  const recipient = "page-20";
+  const senderHistory = `conversations/${recipient}`;
+  const recipientHistory = `conversations/${sender}`;
+  const sent = await send(sender, recipient, "A".repeat(10_000));
+  expect(sent.status).toBe(200);
+  const { position } = await sent.json();
+  expect((await request(sender, `${senderHistory}/messages/${position}`, "DELETE")).status).toBe(204);
+  const waiting = await send(sender, recipient, "Waiting for space");
+  expect(waiting.status).toBe(200);
+  expect(await waiting.json()).toMatchObject({ isWaiting: true });
+
+  const schedule = async () => {
+    const response = await request(recipient, `${recipientHistory}/messages/${position}/deletion`, "POST");
+    expect(response.status).toBe(200);
+    const deletion = await response.json();
+    expect(deletion).toMatchObject({ isMessage: true, through: position });
+    return `deletions/${deletion.id}`;
+  };
+  const undoPath = await schedule();
+  expect((await request(recipient, `${undoPath}/confirm`, "POST")).status).toBe(404);
+  expect(await (await request(recipient, recipientHistory)).json()).toMatchObject({ messages: [], waitingCount: 1 });
+  expect((await request(sender, undoPath, "DELETE")).status).toBe(404);
+  expect((await request(recipient, undoPath, "DELETE")).status).toBe(204);
+  expect(await (await request(recipient, recipientHistory)).json())
+    .toMatchObject({ messages: [expect.objectContaining({ position })], waitingCount: 1 });
+
+  const expiredUndoPath = await schedule();
+  await expect.poll(async () => {
+    const history = await (await request(recipient, recipientHistory)).json();
+    return history.messages?.map((message: { text: string }) => message.text);
+  }, { timeout: 20_000 }).toEqual(["Waiting for space"]);
+  expect((await request(recipient, expiredUndoPath, "DELETE")).status).toBe(404);
+  expect(await (await request(sender, senderHistory)).json())
+    .toMatchObject({ messages: [expect.objectContaining({ text: "Waiting for space", isWaiting: false })] });
+});
+
+test("browser retries a failed chat deletion without changing its cutoff", async ({ browser, baseURL }) => {
+  test.setTimeout(150_000);
+  const context = await browser.newContext();
+  try {
+    const webOrigin = new URL(baseURL!).origin;
+    await connectBrowser(context, "page-20", webOrigin);
+    const original = await send("page-12", "page-20", "Original message");
+    expect(original.status).toBe(200);
+    const { position: cutoff } = await original.json();
+    const page = await context.newPage();
+    await page.goto(`${webOrigin}/messages?person=page-12`);
+    await page.getByRole("button", { name: "Chat options", exact: true }).click();
+    await page.getByRole("button", { name: "Delete chat", exact: true }).click();
+    const confirm = page.getByRole("dialog", { name: "Delete chat" }).getByRole("button", { name: "Delete chat" });
+    await expect(confirm).toBeEnabled();
+    expect((await request("chat-admin", "fixture/fail-next-deletion", "POST")).status).toBe(204);
+    await confirm.click();
+    const retry = page.getByRole("button", { name: "Retry deletion", exact: true });
+    await expect(retry).toBeVisible({ timeout: 25_000 });
+    await expect(page.getByRole("button", { name: /^Page Fixture 12/ })).toBeVisible();
+    expect((await send("page-12", "page-20", "New message")).status).toBe(200);
+    const clickRetry = async () => {
+      const [response] = await Promise.all([
+        page.waitForResponse((response) => response.request().method() === "POST"
+          && /\/api\/messaging\/deletions\/[^/]+\/retry$/.test(new URL(response.url()).pathname)),
+        retry.click(),
+      ]);
+      expect(response.status()).toBe(204);
+      return response;
+    };
+    // Hold status refreshes so the accepted retry can be observed before the worker's result.
+    let releaseStatus!: () => void;
+    const statusGate = new Promise<void>((resolve) => { releaseStatus = resolve; });
+    await context.route((url) => url.pathname === "/api/messaging/deletions", async (route) => {
+      await statusGate;
+      await route.fallback();
+    });
+    try {
+      expect((await request("chat-admin", "fixture/fail-next-deletion", "POST")).status).toBe(204);
+      await clickRetry();
+      await expect(page.getByRole("status").filter({ hasText: "Deleting chat…" })).toBeVisible();
+      await expect(retry).toHaveCount(0);
+      await expect(page.getByRole("button", { name: "Undo", exact: true })).toHaveCount(0);
+    } finally {
+      releaseStatus();
+    }
+    await expect(page.getByRole("alert").filter({ hasText: "The deletion failed again." })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Keep chat", exact: true })).toBeEnabled();
+    const retryResponse = await clickRetry();
+    const deletionId = new URL(retryResponse.url()).pathname.split("/").at(-2);
+    await expect.poll(async () => {
+      const [deletions, history] = await Promise.all([
+        request("page-20", "deletions").then((response) => response.json()),
+        request("page-20", "conversations/page-12").then((response) => response.json()),
+      ]);
+      const deletion = deletions.find((entry: { id: string }) => entry.id === deletionId);
+      return {
+        status: deletion?.status,
+        through: deletion?.through,
+        messages: history.messages?.map((message: { text: string }) => message.text),
+      };
+    }, { timeout: 25_000 }).toEqual({ status: 1, through: cutoff, messages: ["New message"] });
+    await expect(retry).toHaveCount(0);
+  } finally {
+    await context.unrouteAll({ behavior: "ignoreErrors" });
+    await context.close();
+  }
+});
+
+test("browser keeps a failed deletion across devices and supports message deletion", async ({ browser, baseURL }) => {
+  test.setTimeout(150_000);
+  const context = await browser.newContext();
+  const secondDevice = await browser.newContext();
+  try {
+    const webOrigin = new URL(baseURL!).origin;
+    await connectBrowser(context, "page-20", webOrigin);
+    expect((await send("page-13", "page-20", "New message")).status).toBe(200);
+    const page = await context.newPage();
+    await page.goto(`${webOrigin}/messages?person=page-13`);
+    const confirm = page.getByRole("dialog", { name: "Delete chat" }).getByRole("button", { name: "Delete chat" });
+    const retry = page.getByRole("button", { name: "Retry deletion", exact: true });
+    const composer = page.getByPlaceholder("Type a message");
+    await composer.fill("Draft to keep");
+    const secondConnection = await connectBrowser(secondDevice, "page-20", webOrigin);
+    const otherPage = await secondDevice.newPage();
+    await otherPage.goto(`${webOrigin}/messages?person=page-13`);
+    await expect.poll(() => secondConnection.connected).toBe(true);
+    const otherComposer = otherPage.getByRole("textbox", { name: "Message" });
+    await otherComposer.fill("Draft on second device");
+    await page.getByRole("button", { name: "Chat options", exact: true }).click();
+    await page.getByRole("button", { name: "Delete chat", exact: true }).click();
+    expect((await request("chat-admin", "fixture/fail-next-deletion", "POST")).status).toBe(204);
+    await confirm.click();
+
+    const keep = page.getByRole("button", { name: "Keep chat", exact: true });
+    const otherKeep = otherPage.getByRole("button", { name: "Keep chat", exact: true });
+    await expect(keep).toBeVisible({ timeout: 25_000 });
+    await expect(otherKeep).toBeVisible();
+    const changesBeforeKeep = secondConnection.conversationChanges;
+    await keep.click();
+    await expect(retry).toHaveCount(0);
+    await expect.poll(() => secondConnection.conversationChanges).toBeGreaterThan(changesBeforeKeep);
+    await expect(otherKeep).toHaveCount(0);
+    await page.getByRole("button", { name: /^Page Fixture 13/ }).click();
+    await otherPage.getByRole("button", { name: /^Page Fixture 13/ }).click();
+    await expect(keep).toHaveCount(0);
+    await expect(page.getByText("New message", { exact: true }).last()).toBeVisible();
+    await expect(composer).toHaveValue("Draft to keep");
+    await expect(otherPage.getByRole("log")).toContainText("New message");
+    await expect(otherComposer).toHaveValue("Draft on second device");
+
+    const sent = await send("page-20", "page-13", "Remove on both sides");
+    expect(sent.status).toBe(200);
+    const { position } = await sent.json();
+    await page.getByRole("button", { name: `Delete message ${position}`, exact: true }).click();
+    await page.getByRole("button", { name: "Delete for everyone", exact: true }).click();
+    await expect(page.getByRole("log")).not.toContainText("Remove on both sides");
+    await expect(page.getByRole("log")).toContainText("This message was deleted");
+    await expect(otherPage.getByRole("log")).toContainText("This message was deleted");
+    const peerHistory = await (await request("page-13", "conversations/page-20")).json();
+    expect(peerHistory.messages).toContainEqual(expect.objectContaining({ position, text: "", isDeleted: true }));
+
+    const expiring = await send("page-20", "page-13", "Keep after the window closes");
+    expect(expiring.status).toBe(200);
+    const expiringMessage = await expiring.json();
+    const expiringDelete = page.getByRole("button", { name: `Delete message ${expiringMessage.position}`, exact: true });
+    await expect(expiringDelete).toBeVisible();
+    await page.clock.setFixedTime(new Date(Date.parse(expiringMessage.sentAt) + 60 * 60 * 60 * 1000 - 5_000));
+    await expiringDelete.click();
+    const messageDialog = page.getByRole("dialog", { name: "Delete message", exact: true });
+    const deleteForEveryone = messageDialog.getByRole("button", { name: "Delete for everyone" });
+    await expect(deleteForEveryone).toBeVisible();
+    await expect(messageDialog.getByRole("status")).toContainText("The 60-hour window has expired.");
+    await expect(deleteForEveryone).toHaveCount(0);
+    await page.clock.setFixedTime(Date.now());
+    await messageDialog.getByRole("button", { name: "Delete for me" }).click();
+    await expect(page.getByRole("log")).not.toContainText("Keep after the window closes");
+    await expect(page.getByText("Message removed from your chat.", { exact: true })).toBeVisible();
+    const countdown = page.getByText(/^[1-9]\d*s$/).and(page.locator('span[aria-hidden="true"]'));
+    await expect(countdown).toBeVisible();
+    const initialCountdown = await countdown.textContent();
+    await page.clock.setFixedTime(Date.now() + 2_000);
+    await expect(countdown).not.toHaveText(initialCountdown!);
+    await page.getByRole("button", { name: "Undo", exact: true }).click();
+    await expect(page.getByRole("log")).toContainText("Keep after the window closes");
+
+    await page.clock.setFixedTime(Date.now());
+    await expiringDelete.click();
+    await messageDialog.getByRole("button", { name: "Delete for me" }).click();
+    await expect(countdown).toBeVisible();
+    await page.clock.setFixedTime(Date.now() + 10_000);
+    await expect(page.getByRole("status").filter({ hasText: "Undo expired. Deleting message" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Undo", exact: true })).toHaveCount(0);
+    await expect(countdown).toHaveCount(0);
+    await expect.poll(async () => {
+      const response = await request("page-20", "deletions");
+      const deletions = await response.json();
+      return deletions.some((entry: { isMessage: boolean; through: number; status: number }) =>
+        entry.isMessage && entry.through === expiringMessage.position && entry.status === 1);
+    }).toBe(true);
+    expect((await (await request("page-13", "conversations/page-20")).json()).messages)
+      .toContainEqual(expect.objectContaining({ position: expiringMessage.position }));
+  } finally {
+    await context.unrouteAll({ behavior: "ignoreErrors" });
+    await secondDevice.unrouteAll({ behavior: "ignoreErrors" });
+    await context.close();
+    await secondDevice.close();
+  }
+});
+
+test("message deletion preview is shortened and hidden after leaving the chat", async ({ browser, baseURL }) => {
+  const context = await browser.newContext();
+  try {
+    const webOrigin = new URL(baseURL!).origin;
+    const text = "Keep this message private. ".repeat(4).trim();
+    const sent = await send("page-14", "page-15", text);
+    expect(sent.status).toBe(200);
+    const { position } = await sent.json();
+    await connectBrowser(context, "page-14", webOrigin);
+    const page = await context.newPage();
+    await page.goto(`${webOrigin}/messages?person=page-15`);
+    await page.getByRole("button", { name: `Delete message ${position}`, exact: true }).click();
+    await page.getByRole("button", { name: "Delete for me", exact: true }).click();
+
+    const undo = page.getByRole("button", { name: "Undo", exact: true });
+    const preview = text.slice(0, 80) + "…";
+    await expect(undo).toHaveAccessibleDescription(preview);
+    await expect(page.getByText(preview, { exact: true })).toBeVisible();
+    await page.evaluate(() => window.history.replaceState(null, "", "/messages"));
+    await expect(page.getByText(preview, { exact: true })).toHaveCount(0);
+    await expect(undo).toHaveAccessibleDescription("");
+    await undo.click();
+    await page.evaluate(() => window.history.replaceState(null, "", "/messages?person=page-15"));
+    await expect(page.getByRole("log")).toContainText(text);
+  } finally {
+    await context.unrouteAll({ behavior: "ignoreErrors" });
+    await context.close();
   }
 });
 

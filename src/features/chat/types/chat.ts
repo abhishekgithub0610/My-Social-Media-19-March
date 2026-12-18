@@ -1,5 +1,16 @@
 export const CHAT_CHARACTER_LIMIT = 10_000;
+export const DELETED_MESSAGE_TEXT = "This message was deleted";
 export type ChatFilter = "all" | "unread" | "waiting";
+
+export interface ChatDeletion {
+  id: string;
+  personId: string;
+  name: string;
+  through: number;
+  deadline: string;
+  status: 0 | 1 | 2 | 3;
+  isMessage?: boolean;
+}
 
 export interface ChatPerson {
   id: string;
@@ -14,6 +25,7 @@ export interface ChatMessage {
   sentAt: string;
   isRead: boolean;
   isWaiting?: boolean;
+  isDeleted?: boolean;
 }
 
 export interface ChatSummary {

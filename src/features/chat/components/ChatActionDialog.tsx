@@ -1,6 +1,6 @@
 ﻿"use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Button, Form, Modal } from "react-bootstrap";
 import { ReportReason } from "@/features/post/services/postApi";
 import { chatReportReasons } from "../chatReportReasons";
@@ -9,7 +9,7 @@ import type { ChatMessage } from "../types/chat";
 import { CHAT_CHARACTER_LIMIT } from "../types/chat";
 
 export type ChatDialog =
-  | { kind: "delete"; position: number }
+  | { kind: "delete"; position: number; deleteForEveryoneUntil?: number }
   | { kind: "make-room" }
   | { kind: "block" }
   | { kind: "report" };
@@ -31,6 +31,16 @@ export default function ChatActionDialog({ action, person, received, messages, w
   const [description, setDescription] = useState("");
   const [pending, setPending] = useState(false);
   const [failed, setFailed] = useState(false);
+  const deleteForEveryoneUntil = action.kind === "delete" ? action.deleteForEveryoneUntil : undefined;
+  const [canDeleteForEveryone, setCanDeleteForEveryone] = useState(
+    () => deleteForEveryoneUntil !== undefined && Date.now() <= deleteForEveryoneUntil,
+  );
+  useEffect(() => {
+    if (deleteForEveryoneUntil === undefined) return;
+    const timer = window.setTimeout(() => setCanDeleteForEveryone(false),
+      Math.max(0, deleteForEveryoneUntil - Date.now() + 1));
+    return () => window.clearTimeout(timer);
+  }, [deleteForEveryoneUntil]);
   const [selected, setSelected] = useState<number[]>([]);
   const visiblePositions = new Set(messages.map((message) => message.position));
   const positions = selected.filter((entry) => visiblePositions.has(entry));
@@ -66,7 +76,7 @@ export default function ChatActionDialog({ action, person, received, messages, w
   }
   const canReport = position !== undefined && received.some((message) => message.position === position);
 
-  async function submit() {
+  async function submit(forEveryone = false) {
     if (pending) return;
     const personId = person.id;
     let request: ChatMessageAction;
@@ -76,6 +86,8 @@ export default function ChatActionDialog({ action, person, received, messages, w
     } else if (action.kind === "make-room") {
       if (!positions.length) return;
       request = { kind: "make-room", personId, positions };
+    } else if (action.kind === "delete") {
+      request = { kind: "delete", personId, position: action.position, forEveryone };
     } else {
       request = { ...action, personId };
     }
@@ -132,7 +144,11 @@ export default function ChatActionDialog({ action, person, received, messages, w
           </fieldset>
         )}
         {action.kind === "delete" && (
-          <p className="mb-0">Remove this message from your view? Waiting messages appear once there is enough space for them.</p>
+          <p className="mb-0" role="status">{canDeleteForEveryone
+            ? "Choose whether to remove this message from your chat or from both chats."
+            : deleteForEveryoneUntil !== undefined
+              ? "The 60-hour window has expired. You can still delete this message for yourself."
+              : "Remove this message from your chat?"}</p>
         )}
         {action.kind === "block" && (
           <p className="mb-0">Block {person.name}? This prevents new messages and hides the conversation for both of you.</p>
@@ -167,10 +183,16 @@ export default function ChatActionDialog({ action, person, received, messages, w
       </Modal.Body>
       <Modal.Footer>
         <Button variant="secondary" disabled={pending} onClick={onClose}>Cancel</Button>
+        {canDeleteForEveryone && (
+          <Button variant="outline-danger" disabled={pending} onClick={() => void submit(true)}>
+            Delete for everyone
+          </Button>
+        )}
         <Button variant={action.kind === "report" ? "primary" : "danger"}
           disabled={pending || (action.kind === "report" && !canReport) || (action.kind === "make-room" && !positions.length)}
           onClick={() => void submit()}>
-          {action.kind === "report" ? "Submit report" : action.kind === "make-room" ? "Remove selected messages" : labels[action.kind]}
+          {action.kind === "report" ? "Submit report" : action.kind === "make-room" ? "Remove selected messages"
+            : action.kind === "delete" ? "Delete for me" : labels[action.kind]}
         </Button>
       </Modal.Footer>
     </Modal>

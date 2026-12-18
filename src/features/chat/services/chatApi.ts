@@ -1,5 +1,5 @@
 import { baseClient } from "@/shared/api/baseClient";
-import type { ChatFilter, ChatConversation, ChatMessage, ChatPerson, ChatPage, ChatPrivacy, ChatReport } from "../types/chat";
+import type { ChatDeletion, ChatFilter, ChatConversation, ChatMessage, ChatPerson, ChatPage, ChatPrivacy, ChatReport } from "../types/chat";
 
 const conversationUrl = (personId: string) =>
   `/messaging/conversations/${encodeURIComponent(personId)}`;
@@ -40,8 +40,38 @@ export async function setChatMute(personId: string, muted: boolean) {
   await baseClient.put(`${conversationUrl(personId)}/mute`, { muted });
 }
 
-export async function deleteChatMessage(personId: string, position: number) {
-  await baseClient.delete(`${conversationUrl(personId)}/messages/${position}`);
+export async function deleteChatMessage(personId: string, position: number, forEveryone: boolean) {
+  await baseClient.delete(`${conversationUrl(personId)}/messages/${position}`, { params: { forEveryone } });
+}
+
+export async function scheduleMessageDeletion(personId: string, position: number) {
+  return (await baseClient.post<ChatDeletion>(`${conversationUrl(personId)}/messages/${position}/deletion`)).data;
+}
+
+export async function getChatDeletionPreview(personId: string, signal?: AbortSignal) {
+  return (await baseClient.get<{ messageCount: number; waitingCount: number; through: number }>(
+    `${conversationUrl(personId)}/deletion-preview`, { signal },
+  )).data;
+}
+
+export async function listChatDeletions(signal?: AbortSignal) {
+  return (await baseClient.get<ChatDeletion[]>("/messaging/deletions", { signal })).data;
+}
+
+export async function scheduleChatDeletion(personId: string, through: number) {
+  return (await baseClient.post<ChatDeletion>(`${conversationUrl(personId)}/deletion`, { through })).data;
+}
+
+export async function undoChatDeletion(id: string) {
+  await baseClient.delete(`/messaging/deletions/${encodeURIComponent(id)}`);
+}
+
+export async function retryChatDeletion(id: string) {
+  await baseClient.post(`/messaging/deletions/${encodeURIComponent(id)}/retry`);
+}
+
+export async function confirmChatDeletion(id: string) {
+  await baseClient.post(`/messaging/deletions/${encodeURIComponent(id)}/confirm`);
 }
 
 export async function deleteChatMessages(personId: string, positions: number[]) {
